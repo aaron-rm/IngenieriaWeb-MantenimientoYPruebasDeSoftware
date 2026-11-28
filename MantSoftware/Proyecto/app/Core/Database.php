@@ -22,6 +22,12 @@ final class Database
             return self::$connection;
         }
 
+        if (DB_HOST === '' || DB_NAME === '' || DB_USER === '') {
+            throw new RuntimeException(
+                'La configuración de la base de datos está incompleta: faltan DB_HOST, DB_NAME o DB_USER.'
+            );
+        }
+
         $dsn = sprintf(
             'mysql:host=%s;port=%d;dbname=%s;charset=%s',
             DB_HOST,
@@ -36,10 +42,11 @@ final class Database
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                 PDO::ATTR_EMULATE_PREPARES   => false,
                 PDO::ATTR_STRINGIFY_FETCHES  => false,
+                PDO::ATTR_TIMEOUT            => 5,
             ]);
         } catch (PDOException $e) {
             throw new RuntimeException(
-                'No se pudo conectar a la base de datos. Revisa la configuración en .env.',
+                'No se pudo conectar a la base de datos. Revisa la configuración en config/database.local.php.',
                 0,
                 $e
             );

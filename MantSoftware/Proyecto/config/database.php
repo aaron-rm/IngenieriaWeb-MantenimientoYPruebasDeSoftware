@@ -24,7 +24,9 @@ $config = [
 
 $local = __DIR__ . '/database.local.php';
 if (is_file($local)) {
-    $config = array_merge($config, require $local);
+    // Los valores vacíos no pisan los de por defecto ni los del entorno.
+    $valores = array_filter(require $local, static fn ($valor) => $valor !== '' && $valor !== null);
+    $config = array_merge($config, $valores);
 }
 
 return $config;

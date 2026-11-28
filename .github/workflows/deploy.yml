@@ -13,6 +13,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # Sin estos secretos la app se despliega rota, así que se valida antes.
+      - name: Validate database secrets
+        run: |
+          faltan=0
+          for clave in DB_HOST DB_PORT DB_NAME DB_USER DB_PASS; do
+            if [ -z "${!clave}" ]; then
+              echo "::error::Falta el secreto $clave en Settings -> Secrets and variables -> Actions."
+              faltan=1
+            fi
+          done
+          if [ "$faltan" -ne 0 ]; then
+            exit 1
+          fi
+        env:
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_PORT: ${{ secrets.DB_PORT }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASS: ${{ secrets.DB_PASS }}
+
       # Las credenciales de MySQL no viven en el repositorio: se escriben aquí
       # desde los secretos de GitHub justo antes de subir los archivos.
       - name: Create database credentials

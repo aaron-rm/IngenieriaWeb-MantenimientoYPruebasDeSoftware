@@ -44,7 +44,9 @@ if (PHP_SAPI !== 'cli' && isset($_SERVER['HTTP_HOST'])) {
 }
 
 define('APP_NAME', (string) env('APP_NAME', 'MiPedido'));
-define('APP_ENV', (string) env('APP_ENV', 'local'));
+// Sin .env el proyecto se considera producción: así un despliegue nunca
+// muestra trazas de error ni credenciales. En local, .env define APP_ENV=local.
+define('APP_ENV', (string) env('APP_ENV', 'production'));
 define('APP_DEBUG', filter_var(env('APP_DEBUG', APP_ENV === 'local' ? '1' : '0'), FILTER_VALIDATE_BOOLEAN));
 define('APP_TIMEZONE', (string) env('APP_TIMEZONE', 'America/Panama'));
 define('APP_URL', rtrim((string) env('APP_URL', $defaultUrl), '/'));
