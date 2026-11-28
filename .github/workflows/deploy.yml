@@ -3,22 +3,43 @@ name: Deploy to InfinityFree via FTP
 on:
   push:
     branches:
-      - main # O el nombre de tu rama principal (ej. master)
+      - main
 
 jobs:
   web-deploy:
     name: Deploy
     runs-on: ubuntu-latest
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-    - name: Sync files via FTP
-      uses: SamKirkland/ftp-deploy-action@v4.3.5
-      with:
-        server: ${{ secrets.FTP_SERVER }}
-        username: ${{ secrets.FTP_USERNAME }}
-        password: ${{ secrets.FTP_PASSWORD }}
-        server-dir: /htdocs/
+      # Las credenciales de MySQL no viven en el repositorio: se escriben aquí
+      # desde los secretos de GitHub justo antes de subir los archivos.
+      - name: Create database credentials
+        run: |
+          php -r '
+            $datos = [
+              "host" => getenv("DB_HOST"),
+              "port" => getenv("DB_PORT") ?: "3306",
+              "name" => getenv("DB_NAME"),
+              "user" => getenv("DB_USER"),
+              "pass" => getenv("DB_PASS"),
+            ];
+            $php = "<?php\nreturn " . var_export($datos, true) . ";\n";
+            file_put_contents("MantSoftware/Proyecto/config/database.local.php", $php);
+          '
+          cat MantSoftware/Proyecto/config/database.local.php | sed 's/=> .*/=> "***",/'
+        env:
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_PORT: ${{ secrets.DB_PORT }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASS: ${{ secrets.DB_PASS }}
 
-
+      - name: Sync files via FTP
+        uses: SamKirkland/ftp-deploy-action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          server-dir: /htdocs/

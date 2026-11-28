@@ -70,13 +70,118 @@ La carpeta `IngWeb/Proyecto 1/` contiene el proyecto **MiPedido · Restaurante M
 
 ## Mantenimiento y Pruebas de Software
 
-La carpeta `MantSoftware/Proyecto/` contiene el proyecto **MiPedido · Restaurante MaLu** correspondiente a esta asignatura. Su página de entrada también es `html/index.html` y redirige a `php/home.php`.
+La carpeta `MantSoftware/Proyecto/` contiene el proyecto **MiPedido · Restaurante MaLu** correspondiente a esta asignatura. Su página de entrada es `html/index.html`, que redirige a `php/home.php`.
 
 El índice de la asignatura ofrece además la descarga de `Grupos y Temas - Proyecto Final 1SF134.xlsx`, como material de referencia del proyecto final.
 
+## MiPedido · Proyecto 2
+
+El proyecto cumple las indicaciones del Proyecto 2 de Ingeniería Web: HTML5 y CSS, PHP con MySQL (varias tablas), procedimiento almacenado, web service, sesiones con cookies y protección de formularios, todo organizado en MVC.
+
+### Estructura
+
+```text
+MantSoftware/Proyecto/
+├── html/index.html          # Puerta de entrada estática
+├── php/                     # Punto de entrada público (front controller)
+│   ├── index.php            # Enrutador de páginas
+│   ├── api.php              # Web service JSON
+│   └── home.php, login.php, pedidos.php, ...
+├── app/
+│   ├── Core/                # Database, Model, View, Auth, Csrf, Response
+│   ├── Models/              # Consultas a la base de datos
+│   ├── Controllers/         # Lógica de cada módulo
+│   └── Views/               # Plantillas y layout compartido
+├── config/                  # Configuración y credenciales
+├── sql/                     # Esquema y procedimientos almacenados
+├── css/, js/, img/          # Recursos públicos
+└── router.php               # Router para `php -S`
+```
+
+### Base de datos
+
+Se necesita MySQL 5.7 o superior. Importar en este orden:
+
+```bash
+mysql -u root -p < sql/schema.sql
+mysql -u root -p mipedido_db < sql/procedimientos.sql
+```
+
+El esquema crea 11 tablas (`secciones`, `usuarios`, `equipo`, `categorias`, `subcategorias`, `productos`, `mesas`, `pedidos`, `pedido_detalle`, `facturas`, `recordar_sesiones`) y carga los datos de ejemplo.
+
+### Configuración
+
+Copiar `.env.example` a `.env` y ajustar los valores. Las credenciales de MySQL también se pueden guardar en `config/database.local.php`, que no se sube al repositorio:
+
+```php
+<?php
+return [
+    'host' => 'sqlXXX.infinityfree.com',
+    'port' => '3306',
+    'name' => 'ifXXXXXXX_mipedido_db',
+    'user' => 'ifXXXXXXX_mipedido',
+    'pass' => 'contraseña',
+];
+```
+
+### Ejecución local
+
+```bash
+php -S 127.0.0.1:8000 router.php
+```
+
+Abrir `http://127.0.0.1:8000/php/home.php`.
+
+### Usuarios de prueba
+
+Todos usan la contraseña `Malu2026*`.
+
+| Correo | Rol | Sección |
+| --- | --- | --- |
+| `gerente@malu.com` | Gerente | — |
+| `supervisor@malu.com` | Supervisor | — |
+| `ana@malu.com` | Cashier | Bar |
+| `jose@malu.com` | Cashier | Bar |
+| `luis@malu.com` | Cashier | Cocina |
+| `cocina@malu.com` | Comandas | — |
+
+### Procedimiento almacenado
+
+`sp_cobrar_pedido(id_pedido, metodo_pago)` cobra un pedido de forma atómica: verifica que no esté cobrado, guarda el total, cambia el estado a `entregado` y libera la mesa. `sp_reporte_ventas(desde, hasta)` devuelve las ventas agrupadas por sección y lo consume el web service.
+
+### Web service
+
+`php/api.php` responde JSON y requiere sesión iniciada:
+
+| Acción | Parámetros | Respuesta |
+| --- | --- | --- |
+| `productos` | `seccion`, `categoria`, `texto` | Productos disponibles |
+| `comandas` | — | Pedidos pendientes de cocina |
+| `reporte` | `desde`, `hasta` | Ventas por sección (solo gerente y supervisor) |
+
+Ejemplo: `php/api.php?accion=productos&seccion=1`.
+
+### Sesiones y cookies
+
+- La sesión usa el nombre `MIPEDIDO_SESION`, dura 2 horas y guarda solo los datos mínimos del usuario.
+- La cookie `mipedido_recordar` guarda un token `selector:validador`; el hash del validador vive en `recordar_sesiones` y se renueva en cada inicio automático.
+- El cierre de sesión elimina la sesión y el token de la base de datos.
+
+### Seguridad
+
+- Consultas con PDO y parámetros enlazados.
+- Token CSRF en todos los formularios (`_token`), verificado en cada `POST`.
+- Contraseñas con `password_hash` y `password_verify`.
+- Escapado de salida con `e()` y cabeceras de seguridad (`CSP`, `X-Frame-Options`, `nosniff`).
+- Acceso por roles: gerente, supervisor, cashier y comandas.
+
+### Despliegue
+
+El flujo `.github/workflows/deploy.yml` sube el repositorio a InfinityFree por FTP. Antes de subir, escribe `config/database.local.php` con los secretos `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASS`. También se requieren los secretos `FTP_SERVER`, `FTP_USERNAME` y `FTP_PASSWORD`. La base de datos se importa una sola vez desde phpMyAdmin.
+
 ## Organización de los proyectos MiPedido
 
-Los proyectos dentro de las dos asignaturas siguen la misma organización:
+El proyecto de `IngWeb/Proyecto 1/` conserva la organización original de la entrega anterior:
 
 - `html/`: página de entrada al sistema.
 - `php/`: inicio, inicio y cierre de sesión, página sobre el equipo y lógica de la aplicación.

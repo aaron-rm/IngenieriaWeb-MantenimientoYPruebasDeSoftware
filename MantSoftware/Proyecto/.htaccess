@@ -1,0 +1,10 @@
+<FilesMatch "^(\.env|composer\.(json|lock))$">
+    Require all denied
+</FilesMatch>
+
+<FilesMatch "\.(md|sql|log|lock)$">
+    Require all denied
+</FilesMatch>
+
+RewriteEngine On
+RewriteRule ^(app|config|sql|docs|Pruebas|storage|\.git)(/|$) - [F,L]
