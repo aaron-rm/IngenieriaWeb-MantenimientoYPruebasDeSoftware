@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 jobs:
   web-deploy:
@@ -13,11 +14,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # Sin estos secretos la app se despliega rota, así que se valida antes.
-      - name: Validate database secrets
+      # Sin las credenciales de FTP no hay forma de publicar, así que se
+      # validan antes de ejecutar cualquier otra acción.
+      - name: Validate FTP secrets
         run: |
           faltan=0
-          for clave in DB_HOST DB_PORT DB_NAME DB_USER DB_PASS; do
+          for clave in FTP_SERVER FTP_USERNAME FTP_PASSWORD; do
             if [ -z "${!clave}" ]; then
               echo "::error::Falta el secreto $clave en Settings -> Secrets and variables -> Actions."
               faltan=1
@@ -27,28 +29,43 @@ jobs:
             exit 1
           fi
         env:
-          DB_HOST: ${{ secrets.DB_HOST }}
-          DB_PORT: ${{ secrets.DB_PORT }}
-          DB_NAME: ${{ secrets.DB_NAME }}
-          DB_USER: ${{ secrets.DB_USER }}
-          DB_PASS: ${{ secrets.DB_PASS }}
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+
+      - name: Validate PHP syntax
+        run: |
+          find MantSoftware/Proyecto -name '*.php' -print0 | xargs -0 -n1 php -l
 
       # Las credenciales de MySQL no viven en el repositorio: se escriben aquí
-      # desde los secretos de GitHub justo antes de subir los archivos.
-      - name: Create database credentials
+      # desde los secretos de GitHub justo antes de subir los archivos. Si aún
+      # no existen, se publica el código y la app muestra php/estado.php con
+      # un aviso claro en lugar de intentar conectarse a localhost.
+      - name: Prepare database credentials
         run: |
-          php -r '
-            $datos = [
-              "host" => getenv("DB_HOST"),
-              "port" => getenv("DB_PORT") ?: "3306",
-              "name" => getenv("DB_NAME"),
-              "user" => getenv("DB_USER"),
-              "pass" => getenv("DB_PASS"),
-            ];
-            $php = "<?php\nreturn " . var_export($datos, true) . ";\n";
-            file_put_contents("MantSoftware/Proyecto/config/database.local.php", $php);
-          '
-          cat MantSoftware/Proyecto/config/database.local.php | sed 's/=> .*/=> "***",/'
+          if [ -n "$DB_HOST" ] && [ -n "$DB_NAME" ] && [ -n "$DB_USER" ]; then
+            php -r '
+              $datos = [
+                "host" => getenv("DB_HOST"),
+                "port" => getenv("DB_PORT") ?: "3306",
+                "name" => getenv("DB_NAME"),
+                "user" => getenv("DB_USER"),
+                "pass" => getenv("DB_PASS"),
+              ];
+              file_put_contents(
+                "MantSoftware/Proyecto/config/database.local.php",
+                "<?php\nreturn " . var_export($datos, true) . ";\n"
+              );
+            '
+            cat MantSoftware/Proyecto/config/database.local.php | sed 's/=> .*/=> "***",/'
+            echo "::notice::Credenciales de MySQL preparadas para el despliegue."
+            if [ -z "$DB_PASS" ]; then
+              echo "::warning::DB_PASS está vacío. Si tu base lo requiere, la conexión fallará."
+            fi
+          else
+            printf '<?php\nreturn [];\n' > MantSoftware/Proyecto/config/database.local.php
+            echo "::warning::Faltan DB_HOST, DB_NAME o DB_USER. El sitio se publicará sin base de datos; revisa php/estado.php y agrega los secretos DB_* en GitHub."
+          fi
         env:
           DB_HOST: ${{ secrets.DB_HOST }}
           DB_PORT: ${{ secrets.DB_PORT }}
@@ -57,9 +74,15 @@ jobs:
           DB_PASS: ${{ secrets.DB_PASS }}
 
       - name: Sync files via FTP
-        uses: SamKirkland/ftp-deploy-action@v4.3.5
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
           server-dir: /htdocs/
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/.github/**
+            **/node_modules/**
+            **/.env

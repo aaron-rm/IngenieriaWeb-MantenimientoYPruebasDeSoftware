@@ -6,6 +6,7 @@ namespace MiPedido\Controllers;
 use MiPedido\Core\Auth;
 use MiPedido\Core\View;
 use MiPedido\Models\Producto;
+use PDOException;
 use RuntimeException;
 
 final class InventarioController
@@ -19,6 +20,9 @@ final class InventarioController
 
             try {
                 self::procesarAccion();
+            } catch (PDOException $e) {
+                error_log('[MiPedido] Error de base de datos en inventario: ' . $e->getMessage());
+                flash('error', APP_DEBUG ? $e->getMessage() : 'No se pudo completar la operación en la base de datos.');
             } catch (RuntimeException $e) {
                 flash('error', $e->getMessage());
             }

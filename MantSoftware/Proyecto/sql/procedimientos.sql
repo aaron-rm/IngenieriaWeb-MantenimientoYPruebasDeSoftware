@@ -1,9 +1,7 @@
 -- ============================================================
 -- MiPedido · Procedimientos almacenados
--- Importar después de schema.sql
+-- Importar después de schema.sql, con la base de datos seleccionada.
 -- ============================================================
-
-USE mipedido_db;
 
 DROP PROCEDURE IF EXISTS sp_cobrar_pedido;
 DROP PROCEDURE IF EXISTS sp_reporte_ventas;

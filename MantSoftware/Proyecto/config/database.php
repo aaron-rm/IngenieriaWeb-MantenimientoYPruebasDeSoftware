@@ -1,32 +1,50 @@
 <?php
 declare(strict_types=1);
 
-/**
- * Configuración de la base de datos.
+/*
+ * Configuración de MySQL.
  *
- * Los valores se pueden sobrescribir con variables de entorno o con
- * config/database.local.php (recomendado en el servidor).
+ * Orden de prioridad:
+ *   1. config/database.local.php (credenciales del servidor, no se sube a Git).
+ *   2. Variables de entorno DB_*.
+ *   3. Valores por defecto: localhost en desarrollo y vacío en producción.
+ *
+ * Los valores vacíos se ignoran para que un archivo de ejemplo no sobrescriba
+ * una configuración válida. En producción, si no hay credenciales, la app
+ * muestra un aviso de configuración en lugar de intentar entrar como root.
  */
-$env = static function (string $key, string $default): string {
-    $value = getenv($key);
 
-    return $value === false || $value === '' ? $default : $value;
-};
+$esLocal = defined('APP_ENV') && APP_ENV === 'local';
+
+$porDefecto = $esLocal
+    ? ['host' => '127.0.0.1', 'port' => '3306', 'name' => 'mipedido_db', 'user' => 'root', 'pass' => '']
+    : ['host' => '', 'port' => '3306', 'name' => '', 'user' => '', 'pass' => ''];
 
 $config = [
-    'host' => $env('DB_HOST', '127.0.0.1'),
-    'port' => $env('DB_PORT', '3306'),
-    'name' => $env('DB_NAME', 'mipedido_db'),
-    'user' => $env('DB_USER', 'root'),
-    'pass' => $env('DB_PASS', ''),
+    'host' => getenv('DB_HOST') ?: $porDefecto['host'],
+    'port' => getenv('DB_PORT') ?: $porDefecto['port'],
+    'name' => getenv('DB_NAME') ?: $porDefecto['name'],
+    'user' => getenv('DB_USER') ?: $porDefecto['user'],
+    'pass' => getenv('DB_PASS') ?: $porDefecto['pass'],
     'charset' => 'utf8mb4',
 ];
 
 $local = __DIR__ . '/database.local.php';
+
 if (is_file($local)) {
-    // Los valores vacíos no pisan los de por defecto ni los del entorno.
-    $valores = array_filter(require $local, static fn ($valor) => $valor !== '' && $valor !== null);
-    $config = array_merge($config, $valores);
+    $valores = require $local;
+
+    if (is_array($valores)) {
+        foreach ($valores as $clave => $valor) {
+            if (!array_key_exists($clave, $config)) {
+                continue;
+            }
+
+            if (is_int($valor) || (is_string($valor) && trim($valor) !== '')) {
+                $config[$clave] = is_string($valor) ? trim($valor) : $valor;
+            }
+        }
+    }
 }
 
 return $config;

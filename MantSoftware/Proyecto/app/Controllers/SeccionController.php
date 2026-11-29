@@ -20,10 +20,11 @@ final class SeccionController
 
             try {
                 self::procesarAccion();
+            } catch (PDOException $e) {
+                error_log('[MiPedido] Error de base de datos en secciones: ' . $e->getMessage());
+                flash('error', 'No se pudo completar la operación. Revisa si la categoría tiene productos asociados.');
             } catch (RuntimeException $e) {
                 flash('error', $e->getMessage());
-            } catch (PDOException $e) {
-                flash('error', 'No se pudo eliminar la categoría porque tiene subcategorías o productos.');
             }
         }
 

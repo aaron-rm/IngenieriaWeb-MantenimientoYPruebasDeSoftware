@@ -30,11 +30,12 @@ IngenieriaWeb-MantenimientoYPruebasDeSoftware/
 │       └── img/                    # Imágenes y recursos gráficos
 ├── MantSoftware/                   # Trabajos de Mantenimiento de Software
 │   ├── index.html                   # Índice de la asignatura
-│   ├── Proyecto/                   # Proyecto MiPedido de esta asignatura
-│   │   ├── html/
-│   │   ├── php/
-│   │   ├── css/
-│   │   └── img/
+│   ├── Proyecto/                   # Proyecto MiPedido (MVC, MySQL, sesiones)
+│   │   ├── app/                    # Core, Models, Controllers y Views
+│   │   ├── php/                    # Páginas públicas y web service
+│   │   ├── config/                 # Configuración y credenciales
+│   │   ├── sql/                    # Esquema, datos y procedimientos
+│   │   └── css/, js/, img/         # Recursos públicos
 │   └── Grupos y Temas - Proyecto Final 1SF134.xlsx
 ├── MiPedido-MaLu___DocBase/          # Documentación y base del proyecto en JSP
 ├── MiPedidoPHP/                     # Versión PHP de referencia del proyecto
@@ -82,11 +83,14 @@ El proyecto cumple las indicaciones del Proyecto 2 de Ingeniería Web: HTML5 y C
 
 ```text
 MantSoftware/Proyecto/
+├── index.php                # Redirige a php/home.php
 ├── html/index.html          # Puerta de entrada estática
-├── php/                     # Punto de entrada público (front controller)
-│   ├── index.php            # Enrutador de páginas
+├── php/                     # Una página por módulo
+│   ├── _bootstrap.php       # Arranque común (interno, no accesible)
+│   ├── home.php, login.php, logout.php, sobre-nosotros.php
+│   ├── pedidos.php, comandas.php, ventas.php, secciones.php, inventario.php
 │   ├── api.php              # Web service JSON
-│   └── home.php, login.php, pedidos.php, ...
+│   └── estado.php           # Diagnóstico de configuración y base de datos
 ├── app/
 │   ├── Core/                # Database, Model, View, Auth, Csrf, Response
 │   ├── Models/              # Consultas a la base de datos
@@ -100,18 +104,21 @@ MantSoftware/Proyecto/
 
 ### Base de datos
 
-Se necesita MySQL 5.7 o superior. Importar en este orden:
+Se necesita MySQL 5.7 o superior. Desde `MantSoftware/Proyecto/`, importar en este orden:
 
 ```bash
-mysql -u root -p < sql/schema.sql
+mysql -u root -p < sql/crear-base-local.sql
+mysql -u root -p mipedido_db < sql/schema.sql
 mysql -u root -p mipedido_db < sql/procedimientos.sql
 ```
 
-El esquema crea 11 tablas (`secciones`, `usuarios`, `equipo`, `categorias`, `subcategorias`, `productos`, `mesas`, `pedidos`, `pedido_detalle`, `facturas`, `recordar_sesiones`) y carga los datos de ejemplo.
+En phpMyAdmin basta con seleccionar la base y ejecutar `schema.sql` y luego `procedimientos.sql`. El esquema crea 11 tablas (`secciones`, `usuarios`, `equipo`, `categorias`, `subcategorias`, `productos`, `mesas`, `pedidos`, `pedido_detalle`, `facturas`, `recordar_sesiones`) y carga los datos de ejemplo. La guía detallada está en [`sql/README.md`](MantSoftware/Proyecto/sql/README.md).
 
 ### Configuración
 
-Copiar `.env.example` a `.env` y ajustar los valores. Las credenciales de MySQL también se pueden guardar en `config/database.local.php`, que no se sube al repositorio:
+Copiar `.env.example` a `.env` y ajustar los valores. En local, `.env` debe incluir `APP_ENV=local` para mostrar los errores de PHP; en el servidor no se sube y la aplicación usa `production`.
+
+Las credenciales de MySQL también se pueden guardar en `config/database.local.php`, que no se sube al repositorio:
 
 ```php
 <?php
@@ -126,11 +133,15 @@ return [
 
 ### Ejecución local
 
+Desde `MantSoftware/Proyecto/`:
+
 ```bash
 php -S 127.0.0.1:8000 router.php
 ```
 
-Abrir `http://127.0.0.1:8000/php/home.php`.
+Abrir `http://127.0.0.1:8000/` o `http://127.0.0.1:8000/php/home.php`. También se puede servir la carpeta con Apache/XAMPP; las páginas son archivos reales y no dependen de reglas de reescritura.
+
+Para comprobar la configuración de MySQL y las tablas, abrir `php/estado.php`. Esta página muestra el host, la base y el usuario (nunca la contraseña) y el error de conexión si existe.
 
 ### Usuarios de prueba
 
@@ -177,9 +188,13 @@ Ejemplo: `php/api.php?accion=productos&seccion=1`.
 
 ### Despliegue
 
-El flujo `.github/workflows/deploy.yml` sube el repositorio a InfinityFree por FTP. Antes de subir, escribe `config/database.local.php` con los secretos `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASS`. También se requieren los secretos `FTP_SERVER`, `FTP_USERNAME` y `FTP_PASSWORD`. La base de datos se importa una sola vez desde phpMyAdmin.
+El flujo `.github/workflows/deploy.yml` se ejecuta al hacer push a `main` o manualmente desde **Actions → Deploy to InfinityFree via FTP → Run workflow**. Valida la sintaxis de todos los archivos PHP, escribe `config/database.local.php` con los secretos `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASS`, y sincroniza el repositorio por FTP. También se requieren los secretos `FTP_SERVER`, `FTP_USERNAME` y `FTP_PASSWORD`.
+
+Si faltan los secretos `DB_*`, el flujo publica el código con una advertencia y la aplicación queda sin conexión a MySQL; `php/estado.php` muestra exactamente qué falta. Para habilitar el sistema, agrega los cinco secretos en **Settings → Secrets and variables → Actions** y vuelve a ejecutar el workflow. La base de datos se importa una sola vez desde phpMyAdmin.
 
 ## Organización de los proyectos MiPedido
+
+El proyecto activo de esta asignatura es `MantSoftware/Proyecto/`. Las demás carpetas se conservan como entregas y material de referencia, pero no forman parte del sistema que se mantiene aquí.
 
 El proyecto de `IngWeb/Proyecto 1/` conserva la organización original de la entrega anterior:
 

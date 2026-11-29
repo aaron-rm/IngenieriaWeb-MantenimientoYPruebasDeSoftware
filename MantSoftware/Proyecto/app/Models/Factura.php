@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace MiPedido\Models;
 
 use MiPedido\Core\Model;
+use PDOException;
 
 final class Factura extends Model
 {
@@ -71,11 +72,33 @@ final class Factura extends Model
 
     public static function reportePorSeccion(string $desde, string $hasta): array
     {
-        $stmt = self::db()->prepare('CALL sp_reporte_ventas(:desde, :hasta)');
-        $stmt->execute(['desde' => $desde, 'hasta' => $hasta]);
-        $filas = $stmt->fetchAll();
-        $stmt->closeCursor();
+        try {
+            $stmt = self::db()->prepare('CALL sp_reporte_ventas(:desde, :hasta)');
+            $stmt->execute(['desde' => $desde, 'hasta' => $hasta]);
+            $filas = $stmt->fetchAll();
+            $stmt->closeCursor();
 
-        return $filas;
+            return $filas;
+        } catch (PDOException $e) {
+            // 1305: el procedimiento no existe en esta instalación.
+            if ((int) ($e->errorInfo[1] ?? 0) !== 1305) {
+                throw $e;
+            }
+        }
+
+        $stmt = self::db()->prepare(
+            "SELECT s.nombre AS seccion,
+                    COUNT(f.id_factura) AS facturas,
+                    COALESCE(SUM(f.total), 0) AS total
+               FROM facturas f
+               INNER JOIN pedidos p ON p.id_pedido = f.id_pedido
+               INNER JOIN secciones s ON s.id_seccion = p.id_seccion
+              WHERE DATE(f.fecha_hora) BETWEEN :desde AND :hasta
+              GROUP BY s.id_seccion, s.nombre
+              ORDER BY total DESC"
+        );
+        $stmt->execute(['desde' => $desde, 'hasta' => $hasta]);
+
+        return $stmt->fetchAll();
     }
 }

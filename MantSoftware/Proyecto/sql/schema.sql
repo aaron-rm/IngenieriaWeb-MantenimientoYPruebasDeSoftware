@@ -1,14 +1,13 @@
 -- ============================================================
 -- MiPedido · Restaurante MaLu
 -- Esquema de la base de datos (MySQL / MariaDB)
--- Importar en phpMyAdmin: primero este archivo y luego procedimientos.sql
+--
+-- Importar en phpMyAdmin DESPUÉS de seleccionar la base de datos.
+-- En InfinityFree la base ya existe (if0_..._mipedido), por eso este
+-- archivo no ejecuta CREATE DATABASE ni USE.
 -- ============================================================
 
 SET NAMES utf8mb4;
-CREATE DATABASE IF NOT EXISTS mipedido_db
-  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE mipedido_db;
-ALTER DATABASE mipedido_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS recordar_sesiones;
 DROP TABLE IF EXISTS facturas;

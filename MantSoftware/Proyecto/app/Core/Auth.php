@@ -19,6 +19,8 @@ final class Auth
         }
 
         session_name(SESSION_NAME);
+        ini_set('session.gc_maxlifetime', (string) SESSION_LIFETIME);
+        ini_set('session.use_strict_mode', '1');
         session_set_cookie_params([
             'lifetime' => 0,
             'path' => COOKIE_PATH,
@@ -33,7 +35,14 @@ final class Auth
         self::expireSession();
 
         if (!self::check()) {
-            self::loginDesdeCookie();
+            try {
+                self::loginDesdeCookie();
+            } catch (\Throwable $e) {
+                // Si la base de datos no responde, se ignora el "recordarme"
+                // para que las páginas públicas sigan funcionando.
+                error_log('[MiPedido] No se pudo restaurar la sesión: ' . $e->getMessage());
+                self::clearRememberCookie();
+            }
         }
     }
 
@@ -119,7 +128,12 @@ final class Auth
     public static function logout(): void
     {
         if (isset($_COOKIE[COOKIE_REMEMBER])) {
-            Usuario::borrarRecuerdo($_COOKIE[COOKIE_REMEMBER]);
+            try {
+                Usuario::borrarRecuerdo($_COOKIE[COOKIE_REMEMBER]);
+            } catch (\Throwable $e) {
+                error_log('[MiPedido] No se pudo borrar el recuerdo: ' . $e->getMessage());
+            }
+
             self::clearRememberCookie();
         }
 

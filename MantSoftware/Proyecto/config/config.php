@@ -37,10 +37,19 @@ $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
 $defaultUrl = 'http://localhost/MiPedido/php';
 if (PHP_SAPI !== 'cli' && isset($_SERVER['HTTP_HOST'])) {
     $scheme = $isHttps ? 'https' : 'http';
-    $script = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
+    $script = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '/');
     $pos = strpos($script, '/php/');
-    $basePath = $pos === false ? '' : substr($script, 0, $pos);
-    $defaultUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . $basePath . '/php';
+
+    if ($pos !== false) {
+        // La petición ya entra por la carpeta php/.
+        $basePath = substr($script, 0, $pos + 4);
+    } else {
+        // La petición entra por index.php en la raíz del proyecto.
+        $directorio = rtrim(str_replace('\\', '/', dirname($script)), '/');
+        $basePath = ($directorio === '' || $directorio === '.') ? '/php' : $directorio . '/php';
+    }
+
+    $defaultUrl = $scheme . '://' . $_SERVER['HTTP_HOST'] . $basePath;
 }
 
 define('APP_NAME', (string) env('APP_NAME', 'MiPedido'));

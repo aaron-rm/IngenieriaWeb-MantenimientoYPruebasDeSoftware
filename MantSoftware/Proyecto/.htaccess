@@ -1,3 +1,6 @@
+Options -Indexes
+DirectoryIndex index.php index.html
+
 <FilesMatch "^(\.env|composer\.(json|lock))$">
     Require all denied
 </FilesMatch>
@@ -6,5 +9,9 @@
     Require all denied
 </FilesMatch>
 
+<FilesMatch "^_.*\.php$">
+    Require all denied
+</FilesMatch>
+
 RewriteEngine On
-RewriteRule ^(app|config|sql|docs|Pruebas|storage|\.git)(/|$) - [F,L]
+RewriteRule ^(app|config|sql|docs|tests|storage|\.git)(/|$) - [F,L]

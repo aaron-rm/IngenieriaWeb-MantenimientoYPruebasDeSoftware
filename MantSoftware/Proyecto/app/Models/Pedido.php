@@ -181,10 +181,19 @@ final class Pedido extends Model
                 return $idFactura;
             }
         } catch (PDOException $e) {
+            $codigo = (int) ($e->errorInfo[1] ?? 0);
+
             // 1305: el procedimiento no existe en esta instalación.
-            if (($e->errorInfo[1] ?? null) !== 1305) {
-                throw $e;
+            if ($codigo === 1305) {
+                return self::cobrarConTransaccion($idPedido, $metodo);
             }
+
+            // 1644: SIGNAL lanzado por el procedimiento (pedido ya cobrado, etc.).
+            if ($codigo === 1644) {
+                throw new RuntimeException($e->errorInfo[2] ?? 'No se pudo cobrar el pedido.');
+            }
+
+            throw $e;
         }
 
         return self::cobrarConTransaccion($idPedido, $metodo);

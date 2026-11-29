@@ -4,6 +4,10 @@
     <p><?= e(RESTAURANT['about']['text']) ?></p>
 </section>
 
+<?php if (!empty($errorEquipo)): ?>
+    <div class="alert-box alert-error">⚠ <?= e($errorEquipo) ?></div>
+<?php endif; ?>
+
 <section class="team-grid">
     <?php foreach ($equipo as $integrante): ?>
         <article class="team-card">

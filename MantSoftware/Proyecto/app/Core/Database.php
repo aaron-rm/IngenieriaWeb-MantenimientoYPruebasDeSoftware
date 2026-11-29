@@ -22,22 +22,32 @@ final class Database
             return self::$connection;
         }
 
-        if (DB_HOST === '' || DB_NAME === '' || DB_USER === '') {
+        $host = trim(DB_HOST);
+        $name = trim(DB_NAME);
+        $user = trim(DB_USER);
+        $port = (int) DB_PORT;
+
+        if ($host === '' || $name === '' || $user === '') {
             throw new RuntimeException(
-                'La configuración de la base de datos está incompleta: faltan DB_HOST, DB_NAME o DB_USER.'
+                'La base de datos no está configurada. Define DB_HOST, DB_NAME y DB_USER '
+                . 'en config/database.local.php o en las variables de entorno.'
             );
+        }
+
+        if ($port <= 0) {
+            throw new RuntimeException('El puerto de MySQL (DB_PORT) no es válido.');
         }
 
         $dsn = sprintf(
             'mysql:host=%s;port=%d;dbname=%s;charset=%s',
-            DB_HOST,
-            DB_PORT,
-            DB_NAME,
+            $host,
+            $port,
+            $name,
             DB_CHARSET
         );
 
         try {
-            self::$connection = new PDO($dsn, DB_USER, DB_PASS, [
+            self::$connection = new PDO($dsn, $user, DB_PASS, [
                 PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                 PDO::ATTR_EMULATE_PREPARES   => false,
@@ -46,13 +56,19 @@ final class Database
             ]);
         } catch (PDOException $e) {
             throw new RuntimeException(
-                'No se pudo conectar a la base de datos. Revisa la configuración en config/database.local.php.',
+                'No se pudo conectar a MySQL. Revisa config/database.local.php '
+                . 'o las variables DB_* del servidor.',
                 0,
                 $e
             );
         }
 
         return self::$connection;
+    }
+
+    public static function isConfigured(): bool
+    {
+        return trim(DB_HOST) !== '' && trim(DB_NAME) !== '' && trim(DB_USER) !== '';
     }
 
     public static function query(string $sql, array $params = []): PDOStatement

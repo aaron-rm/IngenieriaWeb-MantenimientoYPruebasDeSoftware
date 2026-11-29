@@ -9,6 +9,7 @@ use MiPedido\Models\Mesa;
 use MiPedido\Models\Pedido;
 use MiPedido\Models\Producto;
 use MiPedido\Models\Seccion;
+use PDOException;
 use RuntimeException;
 
 final class PedidoController
@@ -26,6 +27,9 @@ final class PedidoController
 
             try {
                 self::procesarAccion($idSeccion, $usuario);
+            } catch (PDOException $e) {
+                error_log('[MiPedido] Error de base de datos en pedidos: ' . $e->getMessage());
+                flash('error', APP_DEBUG ? $e->getMessage() : 'No se pudo completar la operación en la base de datos.');
             } catch (RuntimeException $e) {
                 flash('error', $e->getMessage());
             }

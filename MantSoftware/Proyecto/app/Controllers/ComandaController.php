@@ -6,6 +6,7 @@ namespace MiPedido\Controllers;
 use MiPedido\Core\Auth;
 use MiPedido\Core\View;
 use MiPedido\Models\Pedido;
+use PDOException;
 use RuntimeException;
 
 final class ComandaController
@@ -19,6 +20,9 @@ final class ComandaController
 
             try {
                 self::procesarAccion();
+            } catch (PDOException $e) {
+                error_log('[MiPedido] Error de base de datos en comandas: ' . $e->getMessage());
+                flash('error', APP_DEBUG ? $e->getMessage() : 'No se pudo completar la operación en la base de datos.');
             } catch (RuntimeException $e) {
                 flash('error', $e->getMessage());
             }
