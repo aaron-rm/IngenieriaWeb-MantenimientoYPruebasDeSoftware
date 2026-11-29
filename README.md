@@ -139,7 +139,7 @@ Desde `MantSoftware/Proyecto/`:
 php -S 127.0.0.1:8000 router.php
 ```
 
-Abrir `http://127.0.0.1:8000/` o `http://127.0.0.1:8000/php/home.php`. También se puede servir la carpeta con Apache/XAMPP; las páginas son archivos reales y no dependen de reglas de reescritura.
+Abrir `http://127.0.0.1:8000/` o `http://127.0.0.1:8000/php/home.php`. También se puede servir la carpeta con Apache/XAMPP; las páginas son archivos reales y no dependen de reglas de reescritura. En XAMPP, la carpeta `MantSoftware` debe estar dentro de `htdocs` (o enlazada desde allí) para que `http://localhost/MantSoftware/Proyecto/php/home.php` funcione.
 
 Para comprobar la configuración de MySQL y las tablas, abrir `php/estado.php`. Esta página muestra el host, la base y el usuario (nunca la contraseña) y el error de conexión si existe.
 

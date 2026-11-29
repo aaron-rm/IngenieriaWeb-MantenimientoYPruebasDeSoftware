@@ -1,7 +1,7 @@
 Options -Indexes
 DirectoryIndex index.php index.html
 
-<FilesMatch "^(\.env|composer\.(json|lock))$">
+<FilesMatch "^(\.env|database\.local\.php|composer\.(json|lock))$">
     Require all denied
 </FilesMatch>
 
