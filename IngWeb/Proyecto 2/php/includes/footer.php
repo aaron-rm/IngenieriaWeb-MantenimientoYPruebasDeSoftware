@@ -1,4 +1,12 @@
 <?php
+/**
+ * footer.php — Pie de pagina comun con enlaces de navegacion.
+ *
+ * Roles: Publico o cualquier rol autenticado (si hay sesion activa en
+ * $_SESSION['rol'], agrega enlaces a Ordenes, Comandas y Cerrar sesion).
+ * Acciones POST/GET: Ninguna.
+ * Dependencias de datos.php: Ninguna (incluye includes/config.php).
+ */
 require_once __DIR__ . '/config.php';
 $logueadoFooter = isset($_SESSION['rol']);
 ?>

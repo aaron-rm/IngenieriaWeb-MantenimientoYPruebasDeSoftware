@@ -2,6 +2,10 @@
 /**
  * ============================================================
  * home.php — Pagina de inicio (publica)
+ * Roles: Publica (no requiere sesion; no define $rolesPermitidos).
+ * Acciones POST/GET: Ninguna (solo muestra $_SESSION['mensajeError'] si existe).
+ * Dependencias de datos.php: Ninguna (solo incluye includes/config.php).
+ *
  * Requisitos cumplidos aqui:
  *   - <title> propio y distinto al resto de paginas
  *   - Tags <header>, <nav>, <section>, <footer>

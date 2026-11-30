@@ -1,8 +1,19 @@
 <?php
 /**
  * ============================================================
- * ventas.php — Diario de ventas (CASHIER / SUPERVISOR / GERENTE)
- * Lee las facturas de ejemplo y las generadas en orders.php
+ * ventas.php — Diario de ventas del turno actual (hoy).
+ *
+ * Consulta en MySQL las facturas emitidas en el dia actual (excluyendo
+ * pedidos cancelados), calcula totales por metodo de pago y permite ver
+ * el detalle de platos de cada factura en un modal.
+ *
+ * Roles: $rolesPermitidos = ['cashier', 'supervisor', 'gerente'].
+ * Acciones POST/GET:
+ *   - GET metodo ('efectivo' | 'yappy' | 'tarjeta'): filtra por metodo de pago.
+ *   - GET origen ('mesa' | 'rapido'): filtra por origen del pedido.
+ *   - GET verFactura (entero >= 1): abre el modal con el detalle de la factura.
+ *   - POST: ninguna.
+ * Dependencias de datos.php: facturasDeHoy(), facturaPorId(), detallesDePedido().
  * ============================================================
  */
 $rolesPermitidos = ['cashier', 'supervisor', 'gerente'];

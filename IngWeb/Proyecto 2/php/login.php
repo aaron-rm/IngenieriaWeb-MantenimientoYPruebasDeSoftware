@@ -1,10 +1,15 @@
 <?php
 /**
- * login.php — Formulario de inicio de sesion
- * Valida usuario y contrasena contra los usuarios de ejemplo
- * definidos en includes/datos.php (ya no se usa base de datos).
- * Al validar, guarda rol/nombre/seccion en la SESION y redirige
- * segun el rol:
+ * login.php — Formulario de inicio de sesion.
+ *
+ * Roles: Publica (no requiere sesion; no define $rolesPermitidos).
+ * Acciones POST/GET:
+ *   - POST: recibe 'usuario' (email) y 'password', valida credenciales
+ *     contra MySQL via PDO y guarda id/rol/nombre/seccion en $_SESSION.
+ *   - GET: ninguna (muestra el formulario de ingreso).
+ * Dependencias de datos.php: autenticarUsuario().
+ *
+ * Al validar, regenera el ID de sesion y redirige segun el rol:
  *    gerente / supervisor / cashier -> pages/orders.php
  *    comandas                       -> pages/comandas.php
  */
@@ -21,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($email === '' || $pass === '') {
         $error = 'Debes ingresar usuario y contrasena.';
     } else {
-        // Buscamos el usuario en los datos de ejemplo
+        // Validamos credenciales contra la tabla usuarios en MySQL via PDO
         $row = autenticarUsuario($email, $pass);
 
         if ($row) {

@@ -1,17 +1,16 @@
 <?php
-/*
- * Control de acceso por sesion y por rol
+/**
+ * auth-check.php — Control de acceso por sesion y por rol.
  *
- * Declarar un arreglo con los roles permitidos para la pagina actual:
+ * Roles: Exige sesion iniciada; si la pagina declara $rolesPermitidos (array),
+ * verifica que $_SESSION['rol'] este incluido. Si no hay sesion redirige a
+ * login.php; si el rol no esta permitido redirige a pages/orders.php con error.
+ * Acciones POST/GET: Ninguna.
+ * Dependencias de datos.php: Ninguna (incluye includes/config.php).
  *
+ * Ejemplo de uso en paginas protegidas:
  *      $rolesPermitidos = ['cashier', 'supervisor', 'gerente'];
  *      require_once __DIR__ . '/../includes/auth-check.php';
- *
- * Si no se declara $rolesPermitidos, solo se exige que haya sesion
- * iniciada (cualquier rol puede entrar).
- *
- * Si no hay sesion -> redirige a login.php
- * Si el rol no esta permitido -> redirige a orders.php con mensaje
  */
 
 require_once __DIR__ . '/config.php';

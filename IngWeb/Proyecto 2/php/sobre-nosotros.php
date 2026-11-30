@@ -1,9 +1,14 @@
 <?php
 /**
- * sobre-nosotros.php — Pagina publica "Sobre Nosotros"
- * Muestra la foto, nombre, cedula, carrera y resumen de
- * experiencia de cada integrante, leyendo estos datos de
- * ejemplo de listarEquipo() en includes/datos.php.
+ * sobre-nosotros.php — Pagina publica "Sobre Nosotros".
+ *
+ * Muestra la foto, nombre, cedula, carrera y resumen de experiencia
+ * de cada integrante leyendo los registros de la tabla equipo en MySQL
+ * mediante PDO.
+ *
+ * Roles: Publica (no requiere sesion; no define $rolesPermitidos).
+ * Acciones POST/GET: Ninguna.
+ * Dependencias de datos.php: listarEquipo().
  */
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/datos.php';

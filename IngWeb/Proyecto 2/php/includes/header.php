@@ -1,6 +1,12 @@
 <?php
-/*
- * Banner + menu de navegacion superior
+/**
+ * header.php — Banner superior y menu de navegacion principal.
+ *
+ * Roles: Publico o cualquier rol autenticado; adapta los enlaces visibles
+ * segun $_SESSION['rol'] (oculta Diario de Ventas a comandas, muestra
+ * Secciones solo a supervisor/gerente y Reportes beta solo a gerente).
+ * Acciones POST/GET: Ninguna.
+ * Dependencias de datos.php: Ninguna (incluye includes/config.php).
  *
  * Se debe incluir justo despues de abrir <body>:
  *      require __DIR__ . '/includes/header.php';

@@ -1,8 +1,20 @@
 <?php
 /**
  * ============================================================
- * comandas.php — Pantalla de cocina (rol COMANDAS, y visible
- * tambien para cashier/supervisor/gerente segun la guia)
+ * comandas.php — Pantalla de cocina (KDS) con auto-refresco cada 6s.
+ *
+ * Muestra los pedidos en estado 'pendiente' o 'en_preparacion' del mas
+ * antiguo al mas nuevo y permite marcar platos preparados o avanzar el
+ * estado de la comanda (patron Post/Redirect/Get).
+ *
+ * Roles: $rolesPermitidos = ['comandas', 'cashier', 'supervisor', 'gerente'].
+ * Acciones POST/GET:
+ *   - POST accion=togglePreparado (idDetalle): alterna estado preparado del plato.
+ *   - POST accion=setEstado (idPedido, estado): cambia a 'en_preparacion' o 'listo'
+ *     (si es 'listo', marca todos los platos del pedido como preparados).
+ *   - GET: ninguna.
+ * Dependencias de datos.php: alternarPreparado(), actualizarEstadoCocina(),
+ *   marcarTodoPreparado(), pedidosPorEstado(), detallesDePedido().
  * ============================================================
  */
 $rolesPermitidos = ['comandas', 'cashier', 'supervisor', 'gerente'];
@@ -15,9 +27,11 @@ require_once __DIR__ . '/../includes/datos.php';
 $accion = $_POST['accion'] ?? null;
 if ($accion !== null && $_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
+        // Tacha o destacha un plato individual de la comanda en cocina
         if ($accion === 'togglePreparado') {
             alternarPreparado((int) ($_POST['idDetalle'] ?? 0));
 
+        // Cambia el estado de la comanda a 'en_preparacion' o 'listo'
         } elseif ($accion === 'setEstado') {
             $idPedido    = (int) ($_POST['idPedido'] ?? 0);
             $nuevoEstado = $_POST['estado'] ?? null;

@@ -2,12 +2,26 @@
 /**
  * db.php — Conexion singleton a MySQL mediante PDO.
  *
+ * Roles: No aplica (modulo de infraestructura incluido por includes/datos.php).
+ * Acciones POST/GET: Ninguna.
+ * Dependencias de datos.php: Ninguna (datos.php depende de este archivo).
+ *
  * Orden de prioridad de credenciales:
  *   1. config/database.local.php (retorna ['host', 'port', 'name', 'user', 'pass'])
  *   2. Variables de entorno DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASS
  *   3. Respaldo en localhost / CLI: 127.0.0.1:3306, base mipedido_db, usuario root sin clave
  */
 
+/**
+ * Devuelve la instancia unica (singleton) de conexion PDO hacia MySQL.
+ *
+ * Resuelve las credenciales en orden de prioridad (archivo local, variables
+ * de entorno y respaldo automatico solo en localhost/CLI). Si faltan datos
+ * o falla la conexion, registra el error, responde HTTP 503 y termina la
+ * ejecucion.
+ *
+ * @return PDO Conexion activa con modo de excepciones y sentencias preparadas nativas.
+ */
 function db(): PDO
 {
     static $pdo = null;
@@ -39,6 +53,7 @@ function db(): PDO
                     $tieneLocal = true;
                 }
             }
+            // Se usa array_key_exists para aceptar clave vacia ("") en entornos locales como XAMPP
             if ($tieneLocal && array_key_exists('pass', $local) && is_string($local['pass'])) {
                 $config['pass'] = $local['pass'];
                 $passLocal      = true;
@@ -62,7 +77,7 @@ function db(): PDO
         }
     }
 
-    // 3. Respaldo en localhost / CLI si faltan credenciales
+    // 3. Respaldo en localhost / CLI si faltan credenciales (nunca se aplica en hosting remoto)
     if ($esLocal && ($config['host'] === '' || $config['name'] === '' || $config['user'] === '')) {
         if ($config['host'] === '') $config['host'] = '127.0.0.1';
         if ($config['port'] === '') $config['port'] = '3306';
@@ -90,6 +105,7 @@ function db(): PDO
         $pdo = new PDO($dsn, $config['user'], $config['pass'], [
             PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            // Desactiva emulacion para usar sentencias preparadas nativas de MySQL
             PDO::ATTR_EMULATE_PREPARES   => false,
         ]);
     } catch (PDOException $e) {

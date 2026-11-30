@@ -1,9 +1,24 @@
 <?php
 /**
  * ============================================================
- * orders.php — Pedido rapido + Mesas (CASHIER / SUPERVISOR / GERENTE)
- * Toda la logica de negocio esta en PHP embebido, tal como se
- * pedia en JSP con scriptlets (sin frameworks, sin AJAX).
+ * orders.php — Toma de pedidos: Pedido rapido + Mesas.
+ *
+ * Toda la logica de negocio esta en PHP embebido con patron
+ * Post/Redirect/Get (sin frameworks, sin AJAX). Los carritos temporales
+ * viven en $_SESSION y los pedidos/facturas se persisten en MySQL via PDO.
+ *
+ * Roles: $rolesPermitidos = ['cashier', 'supervisor', 'gerente'].
+ * Acciones POST/GET:
+ *   - POST accion=addRapido / qtyRapido / clearRapido: gestiona $_SESSION['carritoRapido'].
+ *   - POST accion=enviarRapido / cobrarRapido: crea pedido rapido en BD y, si cobra, factura.
+ *   - POST accion=cobrarListo: cobra un pedido marcado 'listo' por cocina.
+ *   - POST accion=addComensal / addMesaProducto / qtyMesa: gestiona comensales y carritos por mesa.
+ *   - POST accion=enviarMesa / cobrarMesa: crea pedido de mesa en BD, factura si cobra y libera mesa si queda vacia.
+ *   - GET vista ('rapido' | 'mesas'), cat, q, mesaId, comensal, catMesa, qMesa: filtros y navegacion de vista.
+ *     (Nota: aunque linea 40 lee $_GET['accion'], solo se procesa cuando REQUEST_METHOD === 'POST'.)
+ * Dependencias de datos.php: validarMetodoPago(), calcularTotal(), crearPedido(),
+ *   crearFactura(), cambiarEstadoMesa(), pedidosListosSinCobrar(), productosMasVendidos(),
+ *   categoriasOrdenadas(), buscarProductos(), productoPorId(), listarMesas().
  * ============================================================
  */
 $rolesPermitidos = ['cashier', 'supervisor', 'gerente'];
@@ -47,10 +62,12 @@ if ($accion !== null && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $comensalCtx = $_POST['comensal'] ?? null;
 
     try {
+        // Agrega una unidad del producto al carrito rapido en sesion
         if ($accion === 'addRapido') {
             $idProd = (int) $_POST['idProducto'];
             $carritoRapido[$idProd] = ($carritoRapido[$idProd] ?? 0) + 1;
 
+        // Incrementa o decrementa la cantidad de un producto del carrito rapido
         } elseif ($accion === 'qtyRapido') {
             $idProd = (int) $_POST['idProducto'];
             $delta  = (int) $_POST['delta'];
@@ -60,9 +77,11 @@ if ($accion !== null && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 else $carritoRapido[$idProd] = $nueva;
             }
 
+        // Vacia por completo el carrito de pedido rapido
         } elseif ($accion === 'clearRapido') {
             $carritoRapido = [];
 
+        // Envia el pedido rapido a cocina o lo crea y cobra de inmediato generando factura
         } elseif ($accion === 'enviarRapido' || $accion === 'cobrarRapido') {
             if (!empty($carritoRapido)) {
                 $nota          = $_POST['nota'] ?? null;
@@ -96,8 +115,8 @@ if ($accion !== null && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     : "Comanda #$idPedidoNuevo enviada a cocina";
             }
 
+        // Cobra un pedido que la cocina ya marco como "listo" (cierra el ciclo cocina -> caja)
         } elseif ($accion === 'cobrarListo') {
-            // Cobra un pedido que la cocina ya marco como "listo" (cierra el ciclo cocina -> caja)
             $idPedidoListo   = (int) ($_POST['idPedido'] ?? 0);
             $metodoPagoListo = $_POST['metodoPago'] ?? null;
             validarMetodoPago($metodoPagoListo);
@@ -105,6 +124,7 @@ if ($accion !== null && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $toast = "Pedido #$idPedidoListo cobrado. Factura generada.";
 
+        // Crea una nueva cuenta de comensal (C2, C3, ...) dentro de la mesa seleccionada
         } elseif ($accion === 'addComensal') {
             $idMesa = (int) $_POST['idMesa'];
             $lista = $comensalesPorMesa[$idMesa] ?? null;
@@ -114,6 +134,7 @@ if ($accion !== null && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $comensalesPorMesa[$idMesa] = $lista;
             $comensalCtx = $nuevoComensal; // al agregar comensal saltamos directo a su cuenta
 
+        // Agrega un producto al carrito del comensal y marca la mesa como ocupada
         } elseif ($accion === 'addMesaProducto') {
             $idMesa   = (int) $_POST['idMesa'];
             $comensal = $_POST['comensal'];
@@ -125,6 +146,7 @@ if ($accion !== null && $_SERVER['REQUEST_METHOD'] === 'POST') {
             // marcar mesa como ocupada
             cambiarEstadoMesa($idMesa, 'ocupada');
 
+        // Ajusta la cantidad de un producto en el carrito de un comensal
         } elseif ($accion === 'qtyMesa') {
             $idMesa   = (int) $_POST['idMesa'];
             $comensal = $_POST['comensal'];
@@ -137,6 +159,7 @@ if ($accion !== null && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 else $carritosMesa[$clave][$idProd] = $nueva;
             }
 
+        // Envia el pedido del comensal a cocina o lo cobra generando factura y liberando mesa si queda vacia
         } elseif ($accion === 'enviarMesa' || $accion === 'cobrarMesa') {
             $idMesa   = (int) $_POST['idMesa'];
             $comensal = $_POST['comensal'];

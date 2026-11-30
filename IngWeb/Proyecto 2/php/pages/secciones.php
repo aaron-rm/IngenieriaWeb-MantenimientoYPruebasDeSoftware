@@ -1,8 +1,23 @@
 <?php
 /**
  * ============================================================
- * secciones.php — Administracion de Secciones (SUPERVISOR / GERENTE)
- * Permite crear secciones, agregar categorias y asignar usuarios
+ * secciones.php — Administracion de Secciones, Categorias y Cajeros.
+ *
+ * Permite crear secciones, agregar o eliminar categorias vacias y
+ * asignar o remover usuarios con rol 'cashier' en cada seccion
+ * (patron Post/Redirect/Get).
+ *
+ * Roles: $rolesPermitidos = ['supervisor', 'gerente'].
+ * Acciones POST/GET:
+ *   - POST accion=nuevaSeccion (nombre): crea una nueva seccion activa.
+ *   - POST accion=nuevaCategoria (idSeccion, nombre): agrega categoria a la seccion.
+ *   - POST accion=eliminarCategoria (idCategoria): elimina categoria sin subcategorias.
+ *   - POST accion=asignarUsuario (idUsuario, idSeccion): asigna un cashier a la seccion.
+ *   - POST accion=quitarUsuario (idUsuario): quita la seccion asignada al cashier.
+ *   - GET: ninguna.
+ * Dependencias de datos.php: crearSeccion(), crearCategoria(), eliminarCategoria(),
+ *   asignarSeccion(), listarSecciones(), categoriasDeSeccion(), usuariosDeSeccion(),
+ *   cashiersFueraDeSeccion().
  * ============================================================
  */
 $rolesPermitidos = ['supervisor', 'gerente'];
@@ -14,25 +29,30 @@ $toast = null;
 
 if ($accion !== null && $_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
+        // Crea una nueva seccion en estado activo
         if ($accion === 'nuevaSeccion') {
             $nombre = $_POST['nombre'];
             crearSeccion($nombre);
             $toast = "Seccion \"$nombre\" creada.";
 
+        // Agrega una categoria a la seccion seleccionada
         } elseif ($accion === 'nuevaCategoria') {
             $idSeccion = (int) $_POST['idSeccion'];
             $nombre = $_POST['nombre'];
             crearCategoria($nombre, $idSeccion);
             $toast = "Categoria \"$nombre\" agregada.";
 
+        // Elimina una categoria solo si no tiene subcategorias asociadas
         } elseif ($accion === 'eliminarCategoria') {
             eliminarCategoria((int) $_POST['idCategoria']);
             $toast = 'Categoria eliminada.';
 
+        // Asigna un usuario con rol cashier a la seccion indicada
         } elseif ($accion === 'asignarUsuario') {
             asignarSeccion((int) $_POST['idUsuario'], (int) $_POST['idSeccion']);
             $toast = 'Usuario asignado a la seccion.';
 
+        // Quita la asignacion de seccion del usuario cashier (id_seccion = NULL)
         } elseif ($accion === 'quitarUsuario') {
             asignarSeccion((int) $_POST['idUsuario'], null);
             $toast = 'Usuario removido de la seccion.';

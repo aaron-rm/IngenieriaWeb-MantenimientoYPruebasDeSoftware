@@ -1,7 +1,11 @@
 <?php
 /**
- * logout.php — Cierra la sesion y regresa siempre a login.php
- * (requisito explicito de la guia del profesor)
+ * logout.php — Cierra la sesion activa y regresa siempre a login.php
+ * (requisito explicito de la guia del profesor).
+ *
+ * Roles: Publica / cualquier usuario autenticado (no define $rolesPermitidos).
+ * Acciones POST/GET: Ninguna (ejecuta el cierre de sesion directamente).
+ * Dependencias de datos.php: Ninguna (solo incluye includes/config.php).
  */
 require_once __DIR__ . '/includes/config.php';
 
