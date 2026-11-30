@@ -83,13 +83,13 @@ foreach ($rows as $r) {
         <div class="ventas-title-col"><h1 class="page-title">Diario de ventas</h1></div>
         <form method="get" action="ventas.php" class="ventas-filters">
             <span class="turno-pill">Turno: hoy</span>
-            <select class="filter-select" name="metodo" onchange="this.form.submit()">
+            <select class="filter-select" name="metodo" data-auto-submit>
                 <option value="">Metodo ▾</option>
                 <option value="efectivo" <?= ($filtroMetodo === 'efectivo') ? 'selected' : '' ?>>Efectivo</option>
                 <option value="yappy"    <?= ($filtroMetodo === 'yappy') ? 'selected' : '' ?>>Yappy</option>
                 <option value="tarjeta"  <?= ($filtroMetodo === 'tarjeta') ? 'selected' : '' ?>>Tarjeta</option>
             </select>
-            <select class="filter-select" name="origen" onchange="this.form.submit()">
+            <select class="filter-select" name="origen" data-auto-submit>
                 <option value="">Origen ▾</option>
                 <option value="mesa"   <?= ($filtroOrigen === 'mesa') ? 'selected' : '' ?>>Mesa</option>
                 <option value="rapido" <?= ($filtroOrigen === 'rapido') ? 'selected' : '' ?>>Rapido</option>

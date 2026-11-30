@@ -1,0 +1,82 @@
+/* ============================================================
+   REPORTES PAGE — Estilos para filtro de fechas y tabla resumen
+   Complementa a main.css y ventas.css
+   ============================================================ */
+
+.reportes-filters {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
+.reportes-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.reportes-field label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.reportes-field input[type="date"] {
+  background: var(--card-bg);
+  border: 1px solid var(--input-border);
+  color: var(--text-primary);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  font-family: var(--font-mono);
+  outline: none;
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--t-fast);
+}
+
+.reportes-field input[type="date"]:focus {
+  border-color: var(--pink);
+}
+
+.reportes-summary {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 1.4fr;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-5);
+}
+
+.reportes-periodo {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.reportes-table tfoot .reportes-total-row td {
+  background: var(--table-stripe);
+  border-top: 2px solid var(--divider);
+  border-bottom: none;
+  font-weight: 800;
+}
+
+.reportes-table tfoot .reportes-total-row .fact-total {
+  color: var(--pink);
+}
+
+@media (max-width: 700px) {
+  .reportes-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .reportes-filters {
+    width: 100%;
+    align-items: stretch;
+  }
+
+  .reportes-field {
+    flex: 1;
+  }
+}

@@ -96,6 +96,7 @@ if ($toast === null) {
     <div class="secciones-toprow">
         <h1 class="page-title">Secciones</h1>
         <form method="post" action="secciones.php" style="display:flex;gap:8px">
+            <?= csrf_field() ?>
             <input type="hidden" name="accion" value="nuevaSeccion">
             <input type="text" name="nombre" placeholder="Nombre de nueva seccion" required
                    style="padding:8px 12px;border-radius:6px;border:1px solid var(--input-border)">
@@ -125,6 +126,7 @@ if ($toast === null) {
                         <div class="cat-chip">
                             <?= htmlspecialchars($rcat['nombre']) ?>
                             <form method="post" action="secciones.php" style="display:inline">
+                                <?= csrf_field() ?>
                                 <input type="hidden" name="accion" value="eliminarCategoria">
                                 <input type="hidden" name="idCategoria" value="<?= (int) $rcat['id_categoria'] ?>">
                                 <button type="submit" class="btn-chip-remove">×</button>
@@ -133,6 +135,7 @@ if ($toast === null) {
                     <?php endforeach; ?>
                     </div>
                     <form method="post" action="secciones.php" style="display:flex;gap:6px;margin-top:10px">
+                        <?= csrf_field() ?>
                         <input type="hidden" name="accion" value="nuevaCategoria">
                         <input type="hidden" name="idSeccion" value="<?= $idSeccion ?>">
                         <input type="text" name="nombre" placeholder="Nueva categoria" required
@@ -156,6 +159,7 @@ if ($toast === null) {
                                 <div class="user-role"><?= htmlspecialchars($rusr['rol']) ?></div>
                             </div>
                             <form method="post" action="secciones.php">
+                                <?= csrf_field() ?>
                                 <input type="hidden" name="accion" value="quitarUsuario">
                                 <input type="hidden" name="idUsuario" value="<?= (int) $rusr['id_usuario'] ?>">
                                 <button type="submit" class="btn-user-remove">✕</button>
@@ -166,6 +170,7 @@ if ($toast === null) {
 
                     <!-- Asignar un usuario libre (sin seccion) a esta seccion -->
                     <form method="post" action="secciones.php" style="display:flex;gap:6px;margin-top:10px">
+                        <?= csrf_field() ?>
                         <input type="hidden" name="accion" value="asignarUsuario">
                         <input type="hidden" name="idSeccion" value="<?= $idSeccion ?>">
                         <select name="idUsuario" required style="font-size:12px;padding:6px;border-radius:6px;border:1px solid var(--card-border);flex:1">

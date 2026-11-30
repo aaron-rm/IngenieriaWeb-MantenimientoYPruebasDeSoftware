@@ -14,12 +14,16 @@
  *    comandas                       -> pages/comandas.php
  */
 require_once __DIR__ . '/includes/config.php';
+require_once __DIR__ . '/includes/csrf.php';
+require_once __DIR__ . '/includes/recordar.php';
 require_once __DIR__ . '/includes/datos.php';
 
 $error = null;
 
-// Si el formulario fue enviado (POST), procesamos el login aqui mismo
+// Si el formulario fue enviado (POST), verificamos CSRF y procesamos el login aqui mismo
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_verificar();
+
     $email = trim($_POST['usuario'] ?? '');
     $pass  = $_POST['password'] ?? '';
 
@@ -36,8 +40,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['nombre']    = $row['nombre'];
             $_SESSION['rol']       = $row['rol'];
             // id_seccion es null para gerente/supervisor/comandas (no tienen seccion)
-            $_SESSION['idSeccion']     = $row['id_seccion'] !== null ? (int) $row['id_seccion'] : null;
-            $_SESSION['seccionNombre'] = $row['seccion_nombre'] ?? '';
+            $_SESSION['idSeccion']        = $row['id_seccion'] !== null ? (int) $row['id_seccion'] : null;
+            $_SESSION['seccionNombre']    = $row['seccion_nombre'] ?? '';
+            $_SESSION['iniciada']         = time();
+            $_SESSION['ultima_actividad'] = time();
+
+            // Si el usuario marco "Recordarme", guardamos el token en BD y emitimos cookie de 30 dias
+            if (!empty($_POST['recordarme'])) {
+                crearRecuerdo((int) $row['id_usuario']);
+            }
 
             if ($row['rol'] === 'comandas') {
                 header('Location: pages/comandas.php');
@@ -84,6 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
       <!-- Formulario con letra/color distinto al body (ver login.css .field-group) -->
       <form method="post" action="login.php">
+        <?= csrf_field() ?>
         <div class="field-group">
           <label for="usuario">Usuario · <span class="label-en">User</span></label>
           <input type="email" id="usuario" name="usuario" placeholder="usuario@malu.com" required>
@@ -92,6 +104,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           <label for="password">Contrasena · <span class="label-en">Password</span></label>
           <input type="password" id="password" name="password" placeholder="********" required>
         </div>
+        <label class="field-group" style="display:flex;align-items:center;gap:8px;font-size:13px">
+          <input type="checkbox" name="recordarme" value="1"> Recordarme en este equipo
+        </label>
         <button type="submit" class="btn-signin">Entrar · Sign in</button>
       </form>
 

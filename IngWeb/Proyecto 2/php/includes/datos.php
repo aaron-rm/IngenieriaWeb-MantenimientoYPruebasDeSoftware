@@ -409,6 +409,215 @@ function calcularTotal(array $carrito): float
     return round($total, 2);
 }
 
+/**
+ * Lista todos los productos del inventario con su seccion, categoria y subcategoria.
+ * Incluye activos e inactivos para permitir su administracion.
+ *
+ * @return array<int, array<string, mixed>> Lista completa de productos.
+ * @throws PDOException Si falla la consulta en MySQL.
+ */
+function listarInventario(): array
+{
+    $stmt = db()->prepare(
+        'SELECT p.id_producto, p.id_subcategoria, p.nombre, p.precio, p.stock,
+                p.emoji, p.mas_vendido, p.activo,
+                s.nombre AS subcategoria,
+                c.id_categoria, c.nombre AS categoria,
+                sec.id_seccion, sec.nombre AS seccion
+           FROM productos p
+           INNER JOIN subcategorias s ON s.id_subcategoria = p.id_subcategoria
+           INNER JOIN categorias c ON c.id_categoria = s.id_categoria
+           INNER JOIN secciones sec ON sec.id_seccion = c.id_seccion
+          ORDER BY sec.nombre ASC, c.nombre ASC, s.nombre ASC, p.nombre ASC'
+    );
+    $stmt->execute();
+    return $stmt->fetchAll();
+}
+
+/**
+ * Lista todas las subcategorias del menu con su categoria y seccion.
+ *
+ * @return array<int, array<string, mixed>> Arreglo de subcategorias ordenadas.
+ * @throws PDOException Si falla la consulta en MySQL.
+ */
+function listarSubcategorias(): array
+{
+    $stmt = db()->prepare(
+        'SELECT s.id_subcategoria, s.nombre, s.id_categoria,
+                c.nombre AS categoria,
+                sec.id_seccion, sec.nombre AS seccion
+           FROM subcategorias s
+           INNER JOIN categorias c ON c.id_categoria = s.id_categoria
+           INNER JOIN secciones sec ON sec.id_seccion = c.id_seccion
+          ORDER BY sec.nombre ASC, c.nombre ASC, s.nombre ASC'
+    );
+    $stmt->execute();
+    return $stmt->fetchAll();
+}
+
+/**
+ * Valida y normaliza los campos de un producto antes de guardar en BD.
+ *
+ * @param array<string, mixed> $datos Campos del producto (nombre, precio, stock,
+ *        id_subcategoria, emoji, mas_vendido).
+ * @return array<string, mixed> Datos validados y tipados listos para SQL.
+ * @throws RuntimeException Si algun campo incumple las reglas de negocio o la subcategoria no existe.
+ * @throws PDOException Si falla la consulta de verificacion en MySQL.
+ */
+function validarDatosProducto(array $datos): array
+{
+    $nombre = trim((string) ($datos['nombre'] ?? ''));
+    if ($nombre === '') {
+        throw new RuntimeException('El nombre del plato es obligatorio.');
+    }
+    if (mb_strlen($nombre, 'UTF-8') > 120) {
+        throw new RuntimeException('El nombre del plato no puede superar los 120 caracteres.');
+    }
+
+    $precioRaw = $datos['precio'] ?? null;
+    if ($precioRaw === null || $precioRaw === '' || !is_numeric($precioRaw)) {
+        throw new RuntimeException('El precio debe ser un numero valido.');
+    }
+    $precio = (float) $precioRaw;
+    if (!is_finite($precio) || $precio <= 0) {
+        throw new RuntimeException('El precio debe ser mayor que 0.');
+    }
+    $precio = round($precio, 2);
+
+    $stock = filter_var($datos['stock'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+    if ($stock === false) {
+        throw new RuntimeException('El stock debe ser un numero entero mayor o igual a 0.');
+    }
+
+    $idSubcategoria = filter_var($datos['id_subcategoria'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($idSubcategoria === false) {
+        throw new RuntimeException('Selecciona una subcategoria valida.');
+    }
+
+    $chk = db()->prepare('SELECT 1 FROM subcategorias WHERE id_subcategoria = ? LIMIT 1');
+    $chk->execute([$idSubcategoria]);
+    if (!$chk->fetchColumn()) {
+        throw new RuntimeException('La subcategoria seleccionada no existe.');
+    }
+
+    $emoji = trim((string) ($datos['emoji'] ?? ''));
+    if ($emoji === '') {
+        $emoji = '🍽️';
+    }
+    if (mb_strlen($emoji, 'UTF-8') > 16) {
+        throw new RuntimeException('El emoji no puede superar los 16 caracteres.');
+    }
+
+    return [
+        'id_subcategoria' => (int) $idSubcategoria,
+        'nombre'          => $nombre,
+        'precio'          => $precio,
+        'stock'           => (int) $stock,
+        'emoji'           => $emoji,
+        'mas_vendido'     => !empty($datos['mas_vendido']) ? 1 : 0,
+    ];
+}
+
+/**
+ * Crea un nuevo producto activo en el inventario.
+ *
+ * @param array<string, mixed> $datos Datos del producto (id_subcategoria, nombre,
+ *        precio, stock, emoji, mas_vendido).
+ * @return int ID autogenerado del nuevo producto.
+ * @throws RuntimeException Si los datos son invalidos o la subcategoria no existe.
+ * @throws PDOException Si falla la insercion en MySQL.
+ */
+function crearProducto(array $datos): int
+{
+    $v    = validarDatosProducto($datos);
+    $pdo  = db();
+    $stmt = $pdo->prepare(
+        'INSERT INTO productos (id_subcategoria, nombre, precio, stock, emoji, mas_vendido, activo)
+         VALUES (?, ?, ?, ?, ?, ?, 1)'
+    );
+    $stmt->execute([
+        $v['id_subcategoria'],
+        $v['nombre'],
+        $v['precio'],
+        $v['stock'],
+        $v['emoji'],
+        $v['mas_vendido'],
+    ]);
+
+    return (int) $pdo->lastInsertId();
+}
+
+/**
+ * Actualiza los datos editables de un producto existente.
+ *
+ * @param int $idProducto ID del producto a actualizar.
+ * @param array<string, mixed> $datos Datos nuevos (id_subcategoria, nombre,
+ *        precio, stock, emoji, mas_vendido).
+ * @return void
+ * @throws RuntimeException Si el producto no existe o los datos son invalidos.
+ * @throws PDOException Si falla la actualizacion en MySQL.
+ */
+function actualizarProducto(int $idProducto, array $datos): void
+{
+    if ($idProducto <= 0) {
+        throw new RuntimeException('Producto no valido.');
+    }
+
+    $pdo = db();
+    $chk = $pdo->prepare('SELECT 1 FROM productos WHERE id_producto = ? LIMIT 1');
+    $chk->execute([$idProducto]);
+    if (!$chk->fetchColumn()) {
+        throw new RuntimeException('El producto indicado no existe.');
+    }
+
+    $v    = validarDatosProducto($datos);
+    $stmt = $pdo->prepare(
+        'UPDATE productos
+            SET id_subcategoria = ?,
+                nombre = ?,
+                precio = ?,
+                stock = ?,
+                emoji = ?,
+                mas_vendido = ?
+          WHERE id_producto = ?'
+    );
+    $stmt->execute([
+        $v['id_subcategoria'],
+        $v['nombre'],
+        $v['precio'],
+        $v['stock'],
+        $v['emoji'],
+        $v['mas_vendido'],
+        $idProducto,
+    ]);
+}
+
+/**
+ * Activa o desactiva un producto en el catalogo sin eliminarlo de la BD.
+ *
+ * @param int $idProducto ID del producto.
+ * @param bool $activo True para activar, false para desactivar.
+ * @return void
+ * @throws RuntimeException Si el producto no existe.
+ * @throws PDOException Si falla la actualizacion en MySQL.
+ */
+function cambiarActivoProducto(int $idProducto, bool $activo): void
+{
+    if ($idProducto <= 0) {
+        throw new RuntimeException('Producto no valido.');
+    }
+
+    $pdo = db();
+    $chk = $pdo->prepare('SELECT 1 FROM productos WHERE id_producto = ? LIMIT 1');
+    $chk->execute([$idProducto]);
+    if (!$chk->fetchColumn()) {
+        throw new RuntimeException('El producto indicado no existe.');
+    }
+
+    $stmt = $pdo->prepare('UPDATE productos SET activo = ? WHERE id_producto = ?');
+    $stmt->execute([$activo ? 1 : 0, $idProducto]);
+}
+
 /*
  * Mesas
  */
@@ -470,14 +679,15 @@ function origenParaDb(string $origen): string
 
 /**
  * Crea un pedido con sus platos dentro de una transaccion PDO.
- * Calcula el total directamente desde los precios activos en BD.
+ * Calcula el total directamente desde los precios activos en BD, verifica
+ * existencias suficientes con SELECT ... FOR UPDATE y descuenta el stock.
  *
  * @param array<string, mixed> $c Cabecera del pedido: origen, id_mesa, comensal,
  *        id_usuario, id_seccion, estado, nota, metodo_pago, cobrado.
  * @param array<int|string, int|string> $carrito Mapa [idProducto => cantidad].
  * @return int ID autogenerado del nuevo pedido.
  * @throws Exception Si usuario, estado, origen o metodo de pago son invalidos.
- * @throws RuntimeException Si el carrito no contiene productos activos validos.
+ * @throws RuntimeException Si el carrito no contiene productos activos validos o falta stock.
  * @throws PDOException Si ocurre un error SQL durante la transaccion.
  */
 function crearPedido(array $c, array $carrito): int
@@ -512,28 +722,45 @@ function crearPedido(array $c, array $carrito): int
     }
 
     $pdo = db();
-    // Transaccion atomica en PHP (sin SP por restriccion #1370 de InfinityFree) para cabecera + detalle
+    // Transaccion atomica en PHP (sin SP por restriccion #1370 de InfinityFree) para cabecera + detalle + stock
     $pdo->beginTransaction();
 
     try {
         $precios = [];
+        $nombres = [];
         $total   = 0.0;
 
         if (!empty($cantidades)) {
-            $ids          = array_keys($cantidades);
+            $ids = array_keys($cantidades);
+            // Ordenamos los IDs para bloquear las filas siempre en el mismo orden y evitar deadlocks
+            sort($ids, SORT_NUMERIC);
             $placeholders = implode(',', array_fill(0, count($ids), '?'));
             $stmtProd     = $pdo->prepare(
-                "SELECT id_producto, precio FROM productos WHERE id_producto IN ($placeholders) AND activo = 1"
+                "SELECT id_producto, nombre, precio, stock
+                   FROM productos
+                  WHERE id_producto IN ($placeholders) AND activo = 1
+                  ORDER BY id_producto ASC
+                  FOR UPDATE"
             );
             $stmtProd->execute($ids);
 
             while ($row = $stmtProd->fetch()) {
-                $idP          = (int) $row['id_producto'];
-                $precio       = (float) $row['precio'];
+                $idP         = (int) $row['id_producto'];
+                $cantPedida  = $cantidades[$idP];
+                $stockActual = (int) $row['stock'];
+                if ($stockActual < $cantPedida) {
+                    throw new RuntimeException('Stock insuficiente para ' . $row['nombre'] . '.');
+                }
+                $precio        = (float) $row['precio'];
                 $precios[$idP] = $precio;
-                $total       += $precio * $cantidades[$idP];
+                $nombres[$idP] = (string) $row['nombre'];
+                $total        += $precio * $cantPedida;
             }
             $total = round($total, 2);
+            // Un plato desactivado o inexistente no debe desaparecer del pedido en silencio
+            if (count($precios) !== count($cantidades)) {
+                throw new RuntimeException('Algun producto del pedido ya no esta disponible.');
+            }
         }
 
         if (empty($precios)) {
@@ -566,20 +793,29 @@ function crearPedido(array $c, array $carrito): int
                 'INSERT INTO pedido_detalle (id_pedido, id_producto, cantidad, precio, preparado)
                  VALUES (?, ?, ?, ?, 0)'
             );
+            $stmtStock = $pdo->prepare(
+                'UPDATE productos
+                    SET stock = stock - ?
+                  WHERE id_producto = ? AND stock >= ?'
+            );
             foreach ($cantidades as $idProd => $cant) {
                 if (!isset($precios[$idProd])) {
                     continue;
                 }
                 $stmtDet->execute([$idPedido, $idProd, $cant, $precios[$idProd]]);
+                $stmtStock->execute([$cant, $idProd, $cant]);
+                if ($stmtStock->rowCount() === 0) {
+                    throw new RuntimeException('Stock insuficiente para ' . $nombres[$idProd] . '.');
+                }
             }
         }
 
-        // Confirma cabecera y todas las lineas de pedido_detalle juntas
+        // Confirma cabecera, detalle y descuento de stock juntos
         $pdo->commit();
         return $idPedido;
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
-            // Revierte cabecera y detalle si falla cualquier paso
+            // Revierte cabecera, detalle y stock si falla cualquier paso
             $pdo->rollBack();
         }
         throw $e;

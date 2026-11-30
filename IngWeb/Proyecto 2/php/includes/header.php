@@ -4,7 +4,7 @@
  *
  * Roles: Publico o cualquier rol autenticado; adapta los enlaces visibles
  * segun $_SESSION['rol'] (oculta Diario de Ventas a comandas, muestra
- * Secciones solo a supervisor/gerente y Reportes beta solo a gerente).
+ * Secciones, Inventario y Reportes solo a supervisor/gerente).
  * Acciones POST/GET: Ninguna.
  * Dependencias de datos.php: Ninguna (incluye includes/config.php).
  *
@@ -64,10 +64,8 @@ $logueado    = ($rolActual !== null);
 
         <?php if ($rolActual === 'supervisor' || $rolActual === 'gerente'): ?>
             <a href="<?= APP_URL ?>pages/secciones.php" class="main-nav-item">Secciones</a>
-        <?php endif; ?>
-
-        <?php if ($rolActual === 'gerente'): ?>
-            <span class="main-nav-item beta" title="Disponible en una version mas avanzada">Reportes β</span>
+            <a href="<?= APP_URL ?>pages/inventario.php" class="main-nav-item">Inventario</a>
+            <a href="<?= APP_URL ?>pages/reportes.php" class="main-nav-item">Reportes</a>
         <?php endif; ?>
     <?php endif; ?>
 </nav>

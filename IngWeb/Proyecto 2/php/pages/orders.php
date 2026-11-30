@@ -300,6 +300,7 @@ $q         = (isset($_GET['q']) && is_string($_GET['q'])) ? $_GET['q'] : null;
             $origenLbl = ($rl['origen'] === 'mesa') ? ('Mesa ' . $rl['id_mesa'] . ' · ' . $rl['comensal']) : 'Pedido rapido';
         ?>
             <form method="post" action="orders.php" style="display:flex;align-items:center;gap:8px;background:var(--content-bg);border:1px solid var(--card-border);border-radius:8px;padding:8px 12px">
+                <?= csrf_field() ?>
                 <input type="hidden" name="accion" value="cobrarListo">
                 <input type="hidden" name="vista" value="rapido">
                 <input type="hidden" name="idPedido" value="<?= (int) $rl['id_pedido'] ?>">
@@ -335,6 +336,7 @@ $q         = (isset($_GET['q']) && is_string($_GET['q'])) ? $_GET['q'] : null;
                     foreach (productosMasVendidos() as $rb):
                 ?>
                     <form method="post" action="orders.php" style="display:inline">
+                        <?= csrf_field() ?>
                         <input type="hidden" name="accion" value="addRapido">
                         <input type="hidden" name="vista" value="rapido">
                         <input type="hidden" name="idProducto" value="<?= (int) $rb['id_producto'] ?>">
@@ -371,6 +373,7 @@ $q         = (isset($_GET['q']) && is_string($_GET['q'])) ? $_GET['q'] : null;
                         <div style="grid-column:1/-1;color:var(--text-muted);padding:24px;text-align:center">Sin resultados</div>
                 <?php else: foreach ($productos as $rp2): ?>
                     <form method="post" action="orders.php" style="display:contents">
+                        <?= csrf_field() ?>
                         <input type="hidden" name="accion" value="addRapido">
                         <input type="hidden" name="vista" value="rapido">
                         <input type="hidden" name="idProducto" value="<?= (int) $rp2['id_producto'] ?>">
@@ -395,6 +398,7 @@ $q         = (isset($_GET['q']) && is_string($_GET['q'])) ? $_GET['q'] : null;
                     <div class="ticket-num">Pedido rapido</div>
                 </div>
                 <form method="post" action="orders.php">
+                    <?= csrf_field() ?>
                     <input type="hidden" name="accion" value="clearRapido">
                     <input type="hidden" name="vista" value="rapido">
                     <button type="submit" class="btn-ghost" style="font-size:11px">Limpiar</button>
@@ -418,6 +422,7 @@ $q         = (isset($_GET['q']) && is_string($_GET['q'])) ? $_GET['q'] : null;
                 <div class="ticket-item">
                     <div class="qty-control">
                         <form method="post" action="orders.php">
+                            <?= csrf_field() ?>
                             <input type="hidden" name="accion" value="qtyRapido">
                             <input type="hidden" name="vista" value="rapido">
                             <input type="hidden" name="idProducto" value="<?= (int) $idProd ?>">
@@ -426,6 +431,7 @@ $q         = (isset($_GET['q']) && is_string($_GET['q'])) ? $_GET['q'] : null;
                         </form>
                         <span class="qty-val"><?= (int) $cant ?></span>
                         <form method="post" action="orders.php">
+                            <?= csrf_field() ?>
                             <input type="hidden" name="accion" value="qtyRapido">
                             <input type="hidden" name="vista" value="rapido">
                             <input type="hidden" name="idProducto" value="<?= (int) $idProd ?>">
@@ -446,6 +452,7 @@ $q         = (isset($_GET['q']) && is_string($_GET['q'])) ? $_GET['q'] : null;
             </div>
 
             <form method="post" action="orders.php">
+            <?= csrf_field() ?>
             <div class="ticket-note">
                 <textarea name="nota" placeholder="Nota: termino medio, sin sal..." rows="2"></textarea>
             </div>
@@ -544,6 +551,7 @@ $q         = (isset($_GET['q']) && is_string($_GET['q'])) ? $_GET['q'] : null;
                     foreach (productosMasVendidos() as $rbm):
                 ?>
                     <form method="post" action="orders.php" style="display:inline">
+                        <?= csrf_field() ?>
                         <input type="hidden" name="accion" value="addMesaProducto">
                         <input type="hidden" name="vista" value="mesas">
                         <input type="hidden" name="idMesa" value="<?= $mesaSel ?>">
@@ -582,6 +590,7 @@ $q         = (isset($_GET['q']) && is_string($_GET['q'])) ? $_GET['q'] : null;
                         <div style="grid-column:1/-1;color:var(--text-muted);padding:24px;text-align:center">Sin resultados</div>
                 <?php else: foreach ($productosM as $rpm): ?>
                     <form method="post" action="orders.php" style="display:contents">
+                        <?= csrf_field() ?>
                         <input type="hidden" name="accion" value="addMesaProducto">
                         <input type="hidden" name="vista" value="mesas">
                         <input type="hidden" name="idMesa" value="<?= $mesaSel ?>">
@@ -617,6 +626,7 @@ $q         = (isset($_GET['q']) && is_string($_GET['q'])) ? $_GET['q'] : null;
                            class="comensal-tab <?= ($c === $comensalSel) ? 'active' : '' ?>" style="text-decoration:none"><?= htmlspecialchars($c) ?></a>
                     <?php endforeach; ?>
                     <form method="post" action="orders.php" style="display:inline">
+                        <?= csrf_field() ?>
                         <input type="hidden" name="accion" value="addComensal">
                         <input type="hidden" name="vista" value="mesas">
                         <input type="hidden" name="idMesa" value="<?= $mesaSel ?>">
@@ -644,6 +654,7 @@ $q         = (isset($_GET['q']) && is_string($_GET['q'])) ? $_GET['q'] : null;
                 <div class="ticket-item">
                     <div class="qty-control">
                         <form method="post" action="orders.php">
+                            <?= csrf_field() ?>
                             <input type="hidden" name="accion" value="qtyMesa">
                             <input type="hidden" name="vista" value="mesas">
                             <input type="hidden" name="idMesa" value="<?= $mesaSel ?>">
@@ -654,6 +665,7 @@ $q         = (isset($_GET['q']) && is_string($_GET['q'])) ? $_GET['q'] : null;
                         </form>
                         <span class="qty-val"><?= (int) $cant ?></span>
                         <form method="post" action="orders.php">
+                            <?= csrf_field() ?>
                             <input type="hidden" name="accion" value="qtyMesa">
                             <input type="hidden" name="vista" value="mesas">
                             <input type="hidden" name="idMesa" value="<?= $mesaSel ?>">
@@ -676,6 +688,7 @@ $q         = (isset($_GET['q']) && is_string($_GET['q'])) ? $_GET['q'] : null;
             </div>
 
             <form method="post" action="orders.php">
+            <?= csrf_field() ?>
             <div class="ticket-total">
                 <span>Subtotal <?= htmlspecialchars($comensalSel) ?></span>
                 <span class="total-amount">$<?= number_format($totalMesa, 2) ?></span>

@@ -8,6 +8,10 @@
  * Dependencias de datos.php: Ninguna (solo incluye includes/config.php).
  */
 require_once __DIR__ . '/includes/config.php';
+require_once __DIR__ . '/includes/recordar.php';
+
+// Borramos la fila de "recordarme" en la base de datos y la cookie del navegador
+eliminarRecuerdoActual();
 
 // Los datos viven en MySQL, asi que la sesion se puede borrar entera.
 $_SESSION = [];

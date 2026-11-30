@@ -96,6 +96,15 @@ Contraseña para todos los usuarios definidos en `sql/schema.sql`: **`Malu2026*`
 | `luis@malu.com` | Luis Fernández | `cashier` | Bar |
 | `cocina@malu.com` | Marta González | `comandas` | — |
 
+## Funciones traídas de MantSoftware
+
+- **Inventario** (`pages/inventario.php`, gerente/supervisor): crear, editar y activar/desactivar platos. Cada pedido descuenta stock en la misma transacción; sin stock suficiente el pedido no se guarda.
+- **Reportes** (`pages/reportes.php`, gerente/supervisor): ventas por sección entre dos fechas.
+- **API JSON** (`api.php?accion=productos|comandas|reporte&desde=AAAA-MM-DD&hasta=AAAA-MM-DD`): requiere sesión (401 sin ella, 403 si el rol no puede).
+- **Estado** (`estado.php`): público muestra solo OK/fallo de la base; el gerente ve además host, base y tablas.
+- **Sesión:** "Recordarme" 30 días (`includes/recordar.php`, tabla `recordar_sesiones`), expiración a las 2 h, token CSRF en todos los formularios POST (`includes/csrf.php`, error 419), cabeceras de seguridad con CSP y páginas `errores/404|419|500.php`.
+- **JS** (`js/app.js`): `data-auto-submit` en selects y `data-confirm` en formularios (la CSP no permite JS en línea).
+
 ## Medidas de seguridad
 
 - **PDO con sentencias preparadas nativas:** `PDO::ATTR_EMULATE_PREPARES => false` en `php/includes/db.php`, consultas parametrizadas en `php/includes/datos.php`, lista blanca de columnas en `actualizarPedido()` y escape de comodines `LIKE` (`ESCAPE '!'`) en `buscarProductos()`.

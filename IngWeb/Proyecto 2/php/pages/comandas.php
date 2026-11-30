@@ -122,6 +122,7 @@ unset($_SESSION['toastComandas']);
                 if (!$preparado) $todoListo = false;
 
                 $itemsHtml .= "<form method='post' action='comandas.php' style='display:flex;align-items:center;gap:8px;padding:6px 8px' >"
+                    . csrf_field()
                     . "<input type='hidden' name='accion' value='togglePreparado'>"
                     . "<input type='hidden' name='idDetalle' value='" . (int) $rdet['id_detalle'] . "'>"
                     . "<button type='submit' class='item-check' style='cursor:pointer'>" . ($preparado ? '✓' : '') . "</button>"
@@ -148,6 +149,7 @@ unset($_SESSION['toastComandas']);
             <div class="comanda-footer">
                 <?php if ($todoListo): ?>
                     <form method="post" action="comandas.php" style="width:100%">
+                        <?= csrf_field() ?>
                         <input type="hidden" name="accion" value="setEstado">
                         <input type="hidden" name="idPedido" value="<?= $idPedido ?>">
                         <input type="hidden" name="estado" value="listo">
@@ -155,12 +157,14 @@ unset($_SESSION['toastComandas']);
                     </form>
                 <?php else: ?>
                     <form method="post" action="comandas.php" style="flex:1">
+                        <?= csrf_field() ?>
                         <input type="hidden" name="accion" value="setEstado">
                         <input type="hidden" name="idPedido" value="<?= $idPedido ?>">
                         <input type="hidden" name="estado" value="en_preparacion">
                         <button type="submit" class="estado-btn proceso <?= ($estadoPedido === 'en_preparacion') ? '' : 'inactive' ?>">En proceso</button>
                     </form>
                     <form method="post" action="comandas.php" style="flex:1">
+                        <?= csrf_field() ?>
                         <input type="hidden" name="accion" value="setEstado">
                         <input type="hidden" name="idPedido" value="<?= $idPedido ?>">
                         <input type="hidden" name="estado" value="listo">

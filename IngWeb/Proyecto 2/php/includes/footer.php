@@ -26,3 +26,4 @@ $logueadoFooter = isset($_SESSION['rol']);
     </nav>
     <p class="footer-copy">&copy; <?= date('Y') ?> Restaurante MaLu · MiPedido. Todos los derechos reservados.</p>
 </footer>
+<script src="<?= BASE_URL ?>js/app.js"></script>
