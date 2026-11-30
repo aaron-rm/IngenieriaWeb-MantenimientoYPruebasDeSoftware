@@ -216,19 +216,19 @@ function datosIniciales(): array
 function listarEquipo(): array
 {
     return [
-        ['nombre' => 'Aaron',  'cedula' => '8-000-0001', 'carrera' => 'Ing. de Sistemas', 'rol' => 'Lider del proyecto',
+        ['nombre' => 'Remarchuk, Aaron', 'cedula' => '8-1042-134', 'carrera' => 'Ing. de Sistemas', 'rol' => 'Lider del proyecto',
          'resumen' => 'Coordina al equipo y define la estructura general de MiPedido. Interesado en desarrollo web con PHP.',
          'foto' => 'aaron.png'],
-        ['nombre' => 'Jaziel', 'cedula' => '8-000-0002', 'carrera' => 'Ing. de Sistemas', 'rol' => 'Desarrollo backend',
+        ['nombre' => 'Gonzalez, Jaziel', 'cedula' => '8-1035-1694', 'carrera' => 'Ing. de Sistemas', 'rol' => 'Desarrollo backend',
          'resumen' => 'Programa la logica de pedidos, cobros y control de acceso por rol.',
          'foto' => 'jaziel.jpeg'],
-        ['nombre' => 'Kaki',   'cedula' => '8-000-0003', 'carrera' => 'Ing. de Sistemas', 'rol' => 'Desarrollo frontend',
+        ['nombre' => 'Kakiyama, Kevin', 'cedula' => '8-1025-1743', 'carrera' => 'Ing. de Sistemas', 'rol' => 'Desarrollo frontend',
          'resumen' => 'Encargado de las pantallas de Ordenes, Mesas y del diseno responsive con HTML y CSS.',
          'foto' => 'kaki.png'],
-        ['nombre' => 'Rogel',  'cedula' => '8-000-0004', 'carrera' => 'Ing. de Sistemas', 'rol' => 'Diseno de interfaz',
+        ['nombre' => 'Cortez, Rogelin', 'cedula' => '9-766-2330', 'carrera' => 'Ing. de Sistemas', 'rol' => 'Diseno de interfaz',
          'resumen' => 'Disena la identidad visual del restaurante: logo, colores y tipografia.',
          'foto' => 'rogel.jpeg'],
-        ['nombre' => 'Ruth',   'cedula' => '8-000-0005', 'carrera' => 'Ing. de Sistemas', 'rol' => 'Pruebas y documentacion',
+        ['nombre' => 'Betancourt, Rudymar', 'cedula' => '20-70-8383', 'carrera' => 'Ing. de Sistemas', 'rol' => 'Pruebas y documentacion',
          'resumen' => 'Verifica cada flujo del sistema y redacta la documentacion del proyecto.',
          'foto' => 'ruth.jpeg'],
     ];

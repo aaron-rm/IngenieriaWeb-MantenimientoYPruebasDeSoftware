@@ -202,15 +202,15 @@ INSERT INTO usuarios (nombre, cedula, carrera, email, password_hash, rol, id_sec
    '$2y$10$SnIiATYhFzLxKvwf2tZbz.Xk5d9DWeqp9Ub9gS5evxh7oh285mRHO', 'comandas', NULL);
 
 INSERT INTO equipo (nombre, cedula, carrera, rol, resumen, foto) VALUES
-  ('Aaron Rodríguez', '8-101-0101', 'Lic. en Ingeniería de Sistemas', 'Desarrollador',
+  ('Remarchuk, Aaron', '8-1042-134', 'Lic. en Ingeniería de Sistemas', 'Desarrollador',
    'Responsable del modelado de la base de datos y de la lógica de pedidos.', 'aaron.png'),
-  ('Jaziel Pérez', '8-101-0102', 'Lic. en Ingeniería de Sistemas', 'Desarrollador',
+  ('Gonzalez, Jaziel', '8-1035-1694', 'Lic. en Ingeniería de Sistemas', 'Desarrollador',
    'Encargado de la autenticación, las sesiones y las cookies del sistema.', 'jaziel.jpeg'),
-  ('Kaki Sánchez', '8-101-0103', 'Lic. en Ingeniería de Sistemas', 'Desarrolladora',
+  ('Kakiyama, Kevin', '8-1025-1743', 'Lic. en Ingeniería de Sistemas', 'Desarrolladora',
    'Diseñó la interfaz de los módulos de pedidos y comandas.', 'kaki.png'),
-  ('Rogelio Díaz', '8-101-0104', 'Lic. en Ingeniería de Sistemas', 'Desarrollador',
+  ('Cortez, Rogelin', '9-766-2330', 'Lic. en Ingeniería de Sistemas', 'Desarrollador',
    'Implementó el módulo de inventario y el servicio web de productos.', 'rogel.jpeg'),
-  ('Ruth Navarro', '8-101-0105', 'Lic. en Ingeniería de Sistemas', 'Desarrolladora',
+  ('Betancourt, Rudymar', '20-70-8383', 'Lic. en Ingeniería de Sistemas', 'Desarrolladora',
    'Documentó el sistema y coordinó las pruebas de los módulos.', 'ruth.jpeg');
 
 INSERT INTO categorias (id_seccion, nombre) VALUES
