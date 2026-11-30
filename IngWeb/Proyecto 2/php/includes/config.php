@@ -11,7 +11,14 @@
  * (o '../includes/config.php' dentro de php/pages/)
  */
 
-if (session_status() === PHP_SESSION_NONE) {
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    // Endurecemos la cookie de sesion antes de iniciar la sesion
+    session_set_cookie_params([
+        'httponly' => true,
+        'samesite' => 'Lax',
+        'secure'   => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
+        'path'     => '/',
+    ]);
     session_start();
 }
 

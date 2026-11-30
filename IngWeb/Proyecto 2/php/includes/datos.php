@@ -189,7 +189,18 @@ function cashiersFueraDeSeccion(int $idSeccion): array
 
 function asignarSeccion(int $idUsuario, ?int $idSeccion): void
 {
-    $stmt = db()->prepare('UPDATE usuarios SET id_seccion = ? WHERE id_usuario = ?');
+    $pdo = db();
+
+    if ($idSeccion !== null) {
+        $chk = $pdo->prepare('SELECT 1 FROM secciones WHERE id_seccion = ? LIMIT 1');
+        $chk->execute([$idSeccion]);
+        if (!$chk->fetchColumn()) {
+            throw new RuntimeException('Seccion no valida.');
+        }
+    }
+
+    // Solo se permite asignar o quitar seccion a usuarios con rol cashier
+    $stmt = $pdo->prepare("UPDATE usuarios SET id_seccion = ? WHERE id_usuario = ? AND rol = 'cashier'");
     $stmt->execute([$idSeccion, $idUsuario]);
 }
 
@@ -526,6 +537,27 @@ function actualizarPedido(int $idPedido, array $campos): void
     $stmt->execute($params);
 }
 
+/**
+ * Cambia el estado de un pedido desde cocina ('en_preparacion' o 'listo').
+ * Solo afecta a pedidos no cobrados y no cancelados.
+ */
+function actualizarEstadoCocina(int $idPedido, string $estado): bool
+{
+    if (!in_array($estado, ['en_preparacion', 'listo'], true)) {
+        throw new RuntimeException('Estado de cocina no permitido.');
+    }
+
+    $stmt = db()->prepare(
+        "UPDATE pedidos
+            SET estado = ?
+          WHERE id_pedido = ?
+            AND cobrado = 0
+            AND estado <> 'cancelado'"
+    );
+    $stmt->execute([$estado, $idPedido]);
+    return $stmt->rowCount() > 0;
+}
+
 /** Platos de un pedido con nombre y precio del producto. */
 function detallesDePedido(int $idPedido): array
 {
@@ -559,7 +591,7 @@ function marcarTodoPreparado(int $idPedido): void
 }
 
 /** Genera la factura de un pedido cobrado. Devuelve el id de la factura. */
-function crearFactura(int $idPedido, float $total, $metodo, int $idSeccion): int
+function crearFactura(int $idPedido, float $total, $metodo, int $idSeccion, bool $exigirListo = false): int
 {
     validarMetodoPago($metodo);
 
@@ -580,6 +612,9 @@ function crearFactura(int $idPedido, float $total, $metodo, int $idSeccion): int
         }
         if ($pedido['estado'] === 'cancelado') {
             throw new RuntimeException('No se puede cobrar un pedido cancelado.');
+        }
+        if ($exigirListo && $pedido['estado'] !== 'listo') {
+            throw new RuntimeException('Solo se pueden cobrar pedidos en estado listo.');
         }
 
         $totalFinal = (float) $pedido['total'];
@@ -621,12 +656,13 @@ function facturasDeHoy(?string $metodo = null, ?string $origen = null): array
                AND f.fecha_hora < ?";
     $params = [$inicio, $fin];
 
-    if ($metodo !== null && $metodo !== '') {
+    // Ignoramos valores fuera de la lista permitida sin lanzar excepciones
+    if ($metodo !== null && in_array($metodo, ['efectivo', 'yappy', 'tarjeta'], true)) {
         $sql .= ' AND f.metodo_pago = ?';
         $params[] = $metodo;
     }
 
-    if ($origen !== null && $origen !== '') {
+    if ($origen !== null && in_array($origen, ['mesa', 'rapido', 'mostrador'], true)) {
         $sql .= ' AND p.origen = ?';
         $params[] = origenParaDb($origen);
     }

@@ -25,7 +25,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $row = autenticarUsuario($email, $pass);
 
         if ($row) {
-            // Credenciales correctas -> creamos la sesion
+            // Credenciales correctas -> regeneramos el ID de sesion y guardamos datos
+            session_regenerate_id(true);
             $_SESSION['idUsuario'] = (int) $row['id_usuario'];
             $_SESSION['nombre']    = $row['nombre'];
             $_SESSION['rol']       = $row['rol'];

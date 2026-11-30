@@ -98,10 +98,10 @@ if ($accion !== null && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
         } elseif ($accion === 'cobrarListo') {
             // Cobra un pedido que la cocina ya marco como "listo" (cierra el ciclo cocina -> caja)
-            $idPedidoListo   = (int) $_POST['idPedido'];
+            $idPedidoListo   = (int) ($_POST['idPedido'] ?? 0);
             $metodoPagoListo = $_POST['metodoPago'] ?? null;
             validarMetodoPago($metodoPagoListo);
-            crearFactura($idPedidoListo, 0.0, $metodoPagoListo, (int) $idSeccion);
+            crearFactura($idPedidoListo, 0.0, $metodoPagoListo, (int) $idSeccion, true);
 
             $toast = "Pedido #$idPedidoListo cobrado. Factura generada.";
 
@@ -230,9 +230,9 @@ if ($toast === null) {
     unset($_SESSION['toastOrders']);
 }
 
-$vista     = $_GET['vista'] ?? 'rapido';
-$catFiltro = $_GET['cat'] ?? null;
-$q         = $_GET['q'] ?? null;
+$vista     = (isset($_GET['vista']) && is_string($_GET['vista'])) ? $_GET['vista'] : 'rapido';
+$catFiltro = (isset($_GET['cat']) && is_string($_GET['cat'])) ? $_GET['cat'] : null;
+$q         = (isset($_GET['q']) && is_string($_GET['q'])) ? $_GET['q'] : null;
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -352,7 +352,7 @@ $q         = $_GET['q'] ?? null;
                         <input type="hidden" name="vista" value="rapido">
                         <input type="hidden" name="idProducto" value="<?= (int) $rp2['id_producto'] ?>">
                         <button type="submit" class="product-card" style="border:none;text-align:left;cursor:pointer">
-                            <div class="product-img"><span style="font-size:32px"><?= $rp2['emoji'] ?></span></div>
+                            <div class="product-img"><span style="font-size:32px"><?= htmlspecialchars((string) ($rp2['emoji'] ?? '')) ?></span></div>
                             <div class="product-body">
                                 <div class="product-name"><?= htmlspecialchars($rp2['nombre']) ?></div>
                                 <div class="product-price">$<?= number_format($rp2['precio'], 2) ?></div>
@@ -455,9 +455,9 @@ $q         = $_GET['q'] ?? null;
              VISTA: MESAS
              ============================================================ */
         $mesaSel     = isset($_GET['mesaId']) ? (int) $_GET['mesaId'] : -1;
-        $comensalSel = $_GET['comensal'] ?? 'C1';
-        $catMesa     = $_GET['catMesa'] ?? null;
-        $qMesa       = $_GET['qMesa'] ?? null;
+        $comensalSel = (isset($_GET['comensal']) && is_string($_GET['comensal']) && $_GET['comensal'] !== '') ? $_GET['comensal'] : 'C1';
+        $catMesa     = (isset($_GET['catMesa']) && is_string($_GET['catMesa'])) ? $_GET['catMesa'] : null;
+        $qMesa       = (isset($_GET['qMesa']) && is_string($_GET['qMesa'])) ? $_GET['qMesa'] : null;
     ?>
 
     <?php if ($mesaSel === -1): ?>
@@ -565,7 +565,7 @@ $q         = $_GET['q'] ?? null;
                         <input type="hidden" name="comensal" value="<?= htmlspecialchars($comensalSel) ?>">
                         <input type="hidden" name="idProducto" value="<?= (int) $rpm['id_producto'] ?>">
                         <button type="submit" class="product-card" style="border:none;text-align:left;cursor:pointer">
-                            <div class="product-img"><span style="font-size:32px"><?= $rpm['emoji'] ?></span></div>
+                            <div class="product-img"><span style="font-size:32px"><?= htmlspecialchars((string) ($rpm['emoji'] ?? '')) ?></span></div>
                             <div class="product-body">
                                 <div class="product-name"><?= htmlspecialchars($rpm['nombre']) ?></div>
                                 <div class="product-price">$<?= number_format($rpm['precio'], 2) ?></div>

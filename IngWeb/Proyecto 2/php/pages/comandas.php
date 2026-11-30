@@ -16,15 +16,20 @@ $accion = $_POST['accion'] ?? null;
 if ($accion !== null && $_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if ($accion === 'togglePreparado') {
-            alternarPreparado((int) $_POST['idDetalle']);
+            alternarPreparado((int) ($_POST['idDetalle'] ?? 0));
 
         } elseif ($accion === 'setEstado') {
-            $idPedido    = (int) $_POST['idPedido'];
-            $nuevoEstado = $_POST['estado'];
-            actualizarPedido($idPedido, ['estado' => $nuevoEstado]);
+            $idPedido    = (int) ($_POST['idPedido'] ?? 0);
+            $nuevoEstado = $_POST['estado'] ?? null;
+            if ($idPedido <= 0 || !is_string($nuevoEstado) || !in_array($nuevoEstado, ['en_preparacion', 'listo'], true)) {
+                throw new RuntimeException('Estado de comanda no valido.');
+            }
+
+            // Solo actualiza pedidos no cobrados ni cancelados
+            $actualizado = actualizarEstadoCocina($idPedido, $nuevoEstado);
 
             // Si se marca "listo", tachamos automaticamente todos los platos de esa comanda
-            if ($nuevoEstado === 'listo') {
+            if ($actualizado && $nuevoEstado === 'listo') {
                 marcarTodoPreparado($idPedido);
             }
         }

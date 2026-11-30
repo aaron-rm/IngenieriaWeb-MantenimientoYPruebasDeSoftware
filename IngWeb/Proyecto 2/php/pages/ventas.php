@@ -9,9 +9,25 @@ $rolesPermitidos = ['cashier', 'supervisor', 'gerente'];
 require_once __DIR__ . '/../includes/auth-check.php';
 require_once __DIR__ . '/../includes/datos.php';
 
-$filtroMetodo  = $_GET['metodo'] ?? null;
-$filtroOrigen  = $_GET['origen'] ?? null;
-$verFacturaId  = $_GET['verFactura'] ?? null;
+$rawMetodo     = $_GET['metodo'] ?? null;
+$rawOrigen     = $_GET['origen'] ?? null;
+$rawVerFactura = $_GET['verFactura'] ?? null;
+
+// Validamos filtros de entrada para evitar fallos con valores manipulados o arreglos
+$filtroMetodo = (is_string($rawMetodo) && in_array($rawMetodo, ['efectivo', 'yappy', 'tarjeta'], true))
+    ? $rawMetodo
+    : null;
+$filtroOrigen = (is_string($rawOrigen) && in_array($rawOrigen, ['mesa', 'rapido'], true))
+    ? $rawOrigen
+    : null;
+
+$verFacturaId = null;
+if (is_string($rawVerFactura)) {
+    $verInt = filter_var($rawVerFactura, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($verInt !== false) {
+        $verFacturaId = $verInt;
+    }
+}
 
 // ---------------------------------------------------------
 // Consulta principal de facturas del dia (con filtros opcionales)
@@ -134,7 +150,7 @@ foreach ($rows as $r) {
             <div class="factura-detail">
                 <div class="factura-meta-row">
                     <div class="factura-meta-item"><span class="factura-meta-label">Hora</span><span class="factura-meta-val"><?= date('H:i', strtotime($rf['fecha_hora'])) ?></span></div>
-                    <div class="factura-meta-item"><span class="factura-meta-label">Origen</span><span class="factura-meta-val"><?= ($rf['origen'] === 'mesa') ? 'Mesa ' . $rf['id_mesa'] : 'Rapido' ?></span></div>
+                    <div class="factura-meta-item"><span class="factura-meta-label">Origen</span><span class="factura-meta-val"><?= htmlspecialchars(($rf['origen'] === 'mesa') ? 'Mesa ' . (int) $rf['id_mesa'] : 'Rapido') ?></span></div>
                     <div class="factura-meta-item"><span class="factura-meta-label">Metodo</span><span class="factura-meta-val"><?= htmlspecialchars($rf['metodo_pago']) ?></span></div>
                 </div>
                 <div class="factura-items">
