@@ -2,41 +2,123 @@
 /**
  * datos.php — Capa de acceso a datos con MySQL (PDO).
  *
- * Roles: No aplica (modulo de repositorio incluido por las paginas).
- * Acciones POST/GET: Ninguna.
- * Dependencias: includes/config.php e includes/db.php.
- *
- * Toda la persistencia vive en MySQL via PDO. No se usan procedimientos
- * almacenados porque el hosting compartido InfinityFree los prohibe (error #1370);
- * las operaciones compuestas (crear pedidos y facturar) se garantizan con
- * transacciones PDO y bloqueo SELECT ... FOR UPDATE directamente en PHP.
- *
- * Se incluye con require_once __DIR__ . '/includes/datos.php'
- * (o '../includes/datos.php' dentro de php/pages/).
+ * No usa procedimientos almacenados porque InfinityFree los prohibe (error #1370);
+ * las operaciones compuestas se protegen con transacciones PDO y SELECT ... FOR UPDATE.
  */
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/db.php';
 
-/**
- * Lista los integrantes del equipo mostrados en "Sobre Nosotros".
- * Las fotos corresponden a los archivos en img/.
- *
- * @return array<int, array<string, mixed>> Filas de la tabla equipo ordenadas por id_integrante.
- * @throws PDOException Si falla la consulta en MySQL.
+/*
+ * Helpers privados
  */
-function listarEquipo(): array
+
+/**
+ * Verifica si existe al menos una fila con el ID indicado en una tabla.
+ *
+ * @param string $tabla Nombre de tabla interno (solo literales confiables).
+ * @param string $columna Columna ID a comparar.
+ * @param int $id Valor entero del identificador.
+ * @return bool True si existe al menos un registro coincidente.
+ */
+function _existeRegistro(string $tabla, string $columna, int $id): bool
 {
-    $stmt = db()->query(
-        'SELECT id_integrante, nombre, cedula, carrera, rol, resumen, foto
-           FROM equipo
-          ORDER BY id_integrante ASC'
+    $stmt = db()->prepare("SELECT 1 FROM $tabla WHERE $columna = ? LIMIT 1");
+    $stmt->execute([$id]);
+    return (bool) $stmt->fetchColumn();
+}
+
+/**
+ * Valida que el ID de producto sea positivo y exista en la base de datos.
+ *
+ * @param int $idProducto ID del producto.
+ * @return void
+ * @throws RuntimeException Si el ID es invalido o el producto no existe.
+ */
+function _verificarProducto(int $idProducto): void
+{
+    if ($idProducto <= 0) {
+        throw new RuntimeException('Producto no valido.');
+    }
+    // Verifica existencia previa porque UPDATE devuelve rowCount() = 0 si nada cambia
+    if (!_existeRegistro('productos', 'id_producto', $idProducto)) {
+        throw new RuntimeException('El producto indicado no existe.');
+    }
+}
+
+/**
+ * Filtra y consolida un carrito a enteros positivos [idProducto => cantidad].
+ *
+ * @param array<int|string, int|string> $carrito Carrito crudo recibido desde sesion o API.
+ * @return array<int, int> Mapa normalizado con IDs y cantidades mayores a 0.
+ */
+function _normalizarCarrito(array $carrito): array
+{
+    $cantidades = [];
+    foreach ($carrito as $idProd => $cant) {
+        $idInt   = (int) $idProd;
+        $cantInt = (int) $cant;
+        if ($idInt > 0 && $cantInt > 0) {
+            $cantidades[$idInt] = ($cantidades[$idInt] ?? 0) + $cantInt;
+        }
+    }
+    return $cantidades;
+}
+
+/**
+ * Devuelve la lista oficial de estados validos para un pedido.
+ *
+ * @return array<int, string> Estados permitidos en la tabla pedidos.
+ */
+function _estadosPedido(): array
+{
+    return ['pendiente', 'en_preparacion', 'listo', 'entregado', 'cancelado'];
+}
+
+/**
+ * Ejecuta una consulta estandar sobre pedidos convirtiendo 'mostrador' a 'rapido'.
+ *
+ * @param string $where Clausula WHERE parametrizada.
+ * @param array<int, mixed> $params Valores para los marcadores ?.
+ * @param string $sufijo Clausula ORDER BY / LIMIT opcional.
+ * @return array<int, array<string, mixed>> Filas de pedidos encontradas.
+ */
+function _consultarPedidos(
+    string $where,
+    array $params = [],
+    string $sufijo = 'ORDER BY fecha_hora ASC, id_pedido ASC'
+): array {
+    // El esquema usa 'mostrador' en el ENUM, pero la UI y API esperan 'rapido'
+    $stmt = db()->prepare(
+        "SELECT id_pedido, id_pedido AS numero_pedido,
+                CASE WHEN origen = 'mostrador' THEN 'rapido' ELSE origen END AS origen,
+                id_mesa, comensal, id_usuario, id_seccion, estado, nota,
+                metodo_pago, total, cobrado, fecha_hora
+           FROM pedidos
+          WHERE $where
+          $sufijo"
     );
+    $stmt->execute($params);
     return $stmt->fetchAll();
 }
 
 /**
- * Valida que el metodo de pago este dentro de los valores permitidos.
+ * Lista los integrantes del equipo mostrados en "Sobre Nosotros".
+ *
+ * @return array<int, array<string, mixed>> Filas de equipo ordenadas por ID.
+ * @throws PDOException Si falla la consulta en MySQL.
+ */
+function listarEquipo(): array
+{
+    return db()->query(
+        'SELECT id_integrante, nombre, cedula, carrera, rol, resumen, foto
+           FROM equipo
+          ORDER BY id_integrante ASC'
+    )->fetchAll();
+}
+
+/**
+ * Valida que el metodo de pago pertenezca a los valores aceptados.
  *
  * @param mixed $metodo Metodo de pago ('efectivo', 'yappy' o 'tarjeta').
  * @return void
@@ -55,11 +137,10 @@ function validarMetodoPago($metodo): void
 
 /**
  * Autentica un usuario activo por correo y contrasena.
- * Devuelve los datos del usuario (sin password_hash) o null si no coincide.
  *
  * @param string $email Correo electronico del usuario.
- * @param string $password Contrasena en texto plano a verificar contra el hash.
- * @return array<string, mixed>|null Datos del usuario autenticado o null.
+ * @param string $password Contrasena en texto plano.
+ * @return array<string, mixed>|null Datos del usuario (sin hash) o null si falla.
  * @throws PDOException Si falla la consulta en MySQL.
  */
 function autenticarUsuario(string $email, string $password): ?array
@@ -85,6 +166,7 @@ function autenticarUsuario(string $email, string $password): ?array
         return null;
     }
 
+    // Evitamos exponer el hash fuera de la capa de autenticacion
     unset($row['password_hash']);
     return $row;
 }
@@ -94,27 +176,26 @@ function autenticarUsuario(string $email, string $password): ?array
  */
 
 /**
- * Lista todas las secciones del restaurante ordenadas por id_seccion.
+ * Lista todas las secciones del restaurante ordenadas por ID.
  *
  * @return array<int, array<string, mixed>> Arreglo de secciones.
  * @throws PDOException Si falla la consulta en MySQL.
  */
 function listarSecciones(): array
 {
-    $stmt = db()->query(
+    return db()->query(
         'SELECT id_seccion, nombre, estado
            FROM secciones
           ORDER BY id_seccion ASC'
-    );
-    return $stmt->fetchAll();
+    )->fetchAll();
 }
 
 /**
- * Crea una nueva seccion en estado 'activa'.
+ * Crea una nueva seccion activa.
  *
  * @param string $nombre Nombre de la seccion (no vacio ni duplicado).
  * @return int ID autogenerado de la nueva seccion.
- * @throws Exception Si el nombre esta vacio o ya existe (SQLSTATE 23000).
+ * @throws Exception Si el nombre esta vacio o ya existe.
  * @throws PDOException Si ocurre otro error de base de datos.
  */
 function crearSeccion(string $nombre): int
@@ -126,10 +207,11 @@ function crearSeccion(string $nombre): int
 
     try {
         $pdo  = db();
-        $stmt = $pdo->prepare('INSERT INTO secciones (nombre, estado) VALUES (?, ?)');
-        $stmt->execute([$nombre, 'activa']);
+        $stmt = $pdo->prepare("INSERT INTO secciones (nombre, estado) VALUES (?, 'activa')");
+        $stmt->execute([$nombre]);
         return (int) $pdo->lastInsertId();
     } catch (PDOException $e) {
+        // SQLSTATE 23000 indica duplicado en indice UNIQUE
         if ($e->getCode() === '23000') {
             throw new Exception('Ya existe una seccion con ese nombre.');
         }
@@ -138,7 +220,7 @@ function crearSeccion(string $nombre): int
 }
 
 /**
- * Obtiene las categorias pertenecientes a una seccion especifica.
+ * Obtiene las categorias pertenecientes a una seccion.
  *
  * @param int $idSeccion ID de la seccion.
  * @return array<int, array<string, mixed>> Categorias de la seccion.
@@ -157,14 +239,15 @@ function categoriasDeSeccion(int $idSeccion): array
 }
 
 /**
- * Obtiene todas las categorias colocando primero las de la seccion indicada.
+ * Obtiene todas las categorias priorizando primero las de la seccion indicada.
  *
- * @param int $idSeccionPrimero ID de la seccion a priorizar en el orden.
+ * @param int $idSeccionPrimero ID de la seccion a mostrar primero.
  * @return array<int, array<string, mixed>> Todas las categorias ordenadas.
  * @throws PDOException Si falla la consulta en MySQL.
  */
 function categoriasOrdenadas(int $idSeccionPrimero): array
 {
+    // (id_seccion = ?) evalua a 1 o 0 en MySQL para priorizar la seccion indicada
     $stmt = db()->prepare(
         'SELECT id_categoria, nombre, id_seccion
            FROM categorias
@@ -189,15 +272,12 @@ function crearCategoria(string $nombre, int $idSeccion): int
     if ($nombre === '') {
         throw new Exception('El nombre de la categoria no puede estar vacio.');
     }
-
-    $pdo  = db();
-    $chk  = $pdo->prepare('SELECT 1 FROM secciones WHERE id_seccion = ? LIMIT 1');
-    $chk->execute([$idSeccion]);
-    if (!$chk->fetchColumn()) {
+    if (!_existeRegistro('secciones', 'id_seccion', $idSeccion)) {
         throw new Exception('La seccion indicada no existe.');
     }
 
     try {
+        $pdo  = db();
         $stmt = $pdo->prepare('INSERT INTO categorias (nombre, id_seccion) VALUES (?, ?)');
         $stmt->execute([$nombre, $idSeccion]);
         return (int) $pdo->lastInsertId();
@@ -210,7 +290,7 @@ function crearCategoria(string $nombre, int $idSeccion): int
 }
 
 /**
- * Elimina una categoria siempre que no tenga subcategorias asociadas.
+ * Elimina una categoria si no tiene subcategorias asociadas.
  *
  * @param int $idCategoria ID de la categoria a eliminar.
  * @return void
@@ -219,14 +299,11 @@ function crearCategoria(string $nombre, int $idSeccion): int
  */
 function eliminarCategoria(int $idCategoria): void
 {
-    $pdo = db();
-    $chk = $pdo->prepare('SELECT COUNT(*) FROM subcategorias WHERE id_categoria = ?');
-    $chk->execute([$idCategoria]);
-    if ((int) $chk->fetchColumn() > 0) {
+    if (_existeRegistro('subcategorias', 'id_categoria', $idCategoria)) {
         throw new Exception('No se puede eliminar una categoria que tiene subcategorias.');
     }
 
-    $stmt = $pdo->prepare('DELETE FROM categorias WHERE id_categoria = ?');
+    $stmt = db()->prepare('DELETE FROM categorias WHERE id_categoria = ?');
     $stmt->execute([$idCategoria]);
 }
 
@@ -250,7 +327,7 @@ function usuariosDeSeccion(int $idSeccion): array
 }
 
 /**
- * Lista los cajeros (cashier) activos que no estan asignados a la seccion dada.
+ * Lista los cajeros (cashier) activos que no pertenecen a la seccion dada.
  *
  * @param int $idSeccion ID de la seccion a excluir.
  * @return array<int, array<string, mixed>> Cashiers disponibles para asignar.
@@ -271,7 +348,7 @@ function cashiersFueraDeSeccion(int $idSeccion): array
 }
 
 /**
- * Asigna o remueve (si $idSeccion es null) la seccion de un usuario cashier.
+ * Asigna o desvincula (si $idSeccion es null) la seccion de un usuario cashier.
  *
  * @param int $idUsuario ID del usuario a actualizar.
  * @param int|null $idSeccion ID de la seccion destino, o null para desvincular.
@@ -281,18 +358,12 @@ function cashiersFueraDeSeccion(int $idSeccion): array
  */
 function asignarSeccion(int $idUsuario, ?int $idSeccion): void
 {
-    $pdo = db();
-
-    if ($idSeccion !== null) {
-        $chk = $pdo->prepare('SELECT 1 FROM secciones WHERE id_seccion = ? LIMIT 1');
-        $chk->execute([$idSeccion]);
-        if (!$chk->fetchColumn()) {
-            throw new RuntimeException('Seccion no valida.');
-        }
+    if ($idSeccion !== null && !_existeRegistro('secciones', 'id_seccion', $idSeccion)) {
+        throw new RuntimeException('Seccion no valida.');
     }
 
-    // Solo se permite asignar o quitar seccion a usuarios con rol cashier
-    $stmt = $pdo->prepare("UPDATE usuarios SET id_seccion = ? WHERE id_usuario = ? AND rol = 'cashier'");
+    // Restringido a rol cashier para no reasignar administradores ni cocineros
+    $stmt = db()->prepare("UPDATE usuarios SET id_seccion = ? WHERE id_usuario = ? AND rol = 'cashier'");
     $stmt->execute([$idSeccion, $idUsuario]);
 }
 
@@ -316,8 +387,7 @@ function productoPorId(int $idProducto): ?array
           LIMIT 1'
     );
     $stmt->execute([$idProducto]);
-    $row = $stmt->fetch();
-    return $row ?: null;
+    return $stmt->fetch() ?: null;
 }
 
 /**
@@ -328,19 +398,18 @@ function productoPorId(int $idProducto): ?array
  */
 function productosMasVendidos(): array
 {
-    $stmt = db()->query(
+    return db()->query(
         'SELECT id_producto, nombre, precio, id_subcategoria, emoji, mas_vendido, activo
            FROM productos
           WHERE mas_vendido = 1 AND activo = 1
           ORDER BY id_producto ASC'
-    );
-    return $stmt->fetchAll();
+    )->fetchAll();
 }
 
 /**
- * Busca productos activos filtrados opcionalmente por categoria y texto.
+ * Busca productos activos filtrados opcionalmente por categoria y nombre.
  *
- * @param int|null $idCategoria ID de categoria para filtrar, o null para todas.
+ * @param int|null $idCategoria ID de categoria a filtrar, o null para todas.
  * @param string|null $texto Subcadena a buscar en el nombre del producto.
  * @return array<int, array<string, mixed>> Productos ordenados alfabeticamente.
  * @throws PDOException Si falla la consulta en MySQL.
@@ -358,7 +427,7 @@ function buscarProductos(?int $idCategoria = null, ?string $texto = null): array
         $params[] = $idCategoria;
     }
 
-    $texto = ($texto !== null) ? trim($texto) : '';
+    $texto = trim((string) $texto);
     if ($texto !== '') {
         // Escapa comodines LIKE (!, %, _) para tratar la busqueda como texto literal
         $escapado = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $texto);
@@ -374,23 +443,15 @@ function buscarProductos(?int $idCategoria = null, ?string $texto = null): array
 }
 
 /**
- * Calcula el total monetario de un carrito usando los precios vigentes en BD.
+ * Calcula el total monetario de un carrito segun los precios vigentes en BD.
  *
  * @param array<int|string, int|string> $carrito Mapa [idProducto => cantidad].
  * @return float Total redondeado a 2 decimales.
- * @throws PDOException Si falla la consulta de precios en MySQL.
+ * @throws PDOException Si falla la consulta en MySQL.
  */
 function calcularTotal(array $carrito): float
 {
-    $cantidades = [];
-    foreach ($carrito as $idProd => $cant) {
-        $idInt   = (int) $idProd;
-        $cantInt = (int) $cant;
-        if ($idInt > 0 && $cantInt > 0) {
-            $cantidades[$idInt] = ($cantidades[$idInt] ?? 0) + $cantInt;
-        }
-    }
-
+    $cantidades = _normalizarCarrito($carrito);
     if (empty($cantidades)) {
         return 0.0;
     }
@@ -402,23 +463,21 @@ function calcularTotal(array $carrito): float
 
     $total = 0.0;
     while ($row = $stmt->fetch()) {
-        $id = (int) $row['id_producto'];
-        $total += (float) $row['precio'] * $cantidades[$id];
+        $total += (float) $row['precio'] * $cantidades[(int) $row['id_producto']];
     }
 
     return round($total, 2);
 }
 
 /**
- * Lista todos los productos del inventario con su seccion, categoria y subcategoria.
- * Incluye activos e inactivos para permitir su administracion.
+ * Lista todos los productos del inventario (activos e inactivos) con su jerarquia.
  *
  * @return array<int, array<string, mixed>> Lista completa de productos.
  * @throws PDOException Si falla la consulta en MySQL.
  */
 function listarInventario(): array
 {
-    $stmt = db()->prepare(
+    return db()->query(
         'SELECT p.id_producto, p.id_subcategoria, p.nombre, p.precio, p.stock,
                 p.emoji, p.mas_vendido, p.activo,
                 s.nombre AS subcategoria,
@@ -429,9 +488,7 @@ function listarInventario(): array
            INNER JOIN categorias c ON c.id_categoria = s.id_categoria
            INNER JOIN secciones sec ON sec.id_seccion = c.id_seccion
           ORDER BY sec.nombre ASC, c.nombre ASC, s.nombre ASC, p.nombre ASC'
-    );
-    $stmt->execute();
-    return $stmt->fetchAll();
+    )->fetchAll();
 }
 
 /**
@@ -442,7 +499,7 @@ function listarInventario(): array
  */
 function listarSubcategorias(): array
 {
-    $stmt = db()->prepare(
+    return db()->query(
         'SELECT s.id_subcategoria, s.nombre, s.id_categoria,
                 c.nombre AS categoria,
                 sec.id_seccion, sec.nombre AS seccion
@@ -450,19 +507,16 @@ function listarSubcategorias(): array
            INNER JOIN categorias c ON c.id_categoria = s.id_categoria
            INNER JOIN secciones sec ON sec.id_seccion = c.id_seccion
           ORDER BY sec.nombre ASC, c.nombre ASC, s.nombre ASC'
-    );
-    $stmt->execute();
-    return $stmt->fetchAll();
+    )->fetchAll();
 }
 
 /**
- * Valida y normaliza los campos de un producto antes de guardar en BD.
+ * Valida y normaliza los campos de un producto antes de guardarlo en BD.
  *
- * @param array<string, mixed> $datos Campos del producto (nombre, precio, stock,
- *        id_subcategoria, emoji, mas_vendido).
+ * @param array<string, mixed> $datos Campos: nombre, precio, stock, id_subcategoria, emoji, mas_vendido.
  * @return array<string, mixed> Datos validados y tipados listos para SQL.
- * @throws RuntimeException Si algun campo incumple las reglas de negocio o la subcategoria no existe.
- * @throws PDOException Si falla la consulta de verificacion en MySQL.
+ * @throws RuntimeException Si algun campo incumple las reglas o la subcategoria no existe.
+ * @throws PDOException Si falla la verificacion en MySQL.
  */
 function validarDatosProducto(array $datos): array
 {
@@ -493,10 +547,7 @@ function validarDatosProducto(array $datos): array
     if ($idSubcategoria === false) {
         throw new RuntimeException('Selecciona una subcategoria valida.');
     }
-
-    $chk = db()->prepare('SELECT 1 FROM subcategorias WHERE id_subcategoria = ? LIMIT 1');
-    $chk->execute([$idSubcategoria]);
-    if (!$chk->fetchColumn()) {
+    if (!_existeRegistro('subcategorias', 'id_subcategoria', (int) $idSubcategoria)) {
         throw new RuntimeException('La subcategoria seleccionada no existe.');
     }
 
@@ -521,8 +572,7 @@ function validarDatosProducto(array $datos): array
 /**
  * Crea un nuevo producto activo en el inventario.
  *
- * @param array<string, mixed> $datos Datos del producto (id_subcategoria, nombre,
- *        precio, stock, emoji, mas_vendido).
+ * @param array<string, mixed> $datos Datos del producto.
  * @return int ID autogenerado del nuevo producto.
  * @throws RuntimeException Si los datos son invalidos o la subcategoria no existe.
  * @throws PDOException Si falla la insercion en MySQL.
@@ -551,27 +601,17 @@ function crearProducto(array $datos): int
  * Actualiza los datos editables de un producto existente.
  *
  * @param int $idProducto ID del producto a actualizar.
- * @param array<string, mixed> $datos Datos nuevos (id_subcategoria, nombre,
- *        precio, stock, emoji, mas_vendido).
+ * @param array<string, mixed> $datos Nuevos datos del producto.
  * @return void
  * @throws RuntimeException Si el producto no existe o los datos son invalidos.
  * @throws PDOException Si falla la actualizacion en MySQL.
  */
 function actualizarProducto(int $idProducto, array $datos): void
 {
-    if ($idProducto <= 0) {
-        throw new RuntimeException('Producto no valido.');
-    }
-
-    $pdo = db();
-    $chk = $pdo->prepare('SELECT 1 FROM productos WHERE id_producto = ? LIMIT 1');
-    $chk->execute([$idProducto]);
-    if (!$chk->fetchColumn()) {
-        throw new RuntimeException('El producto indicado no existe.');
-    }
+    _verificarProducto($idProducto);
 
     $v    = validarDatosProducto($datos);
-    $stmt = $pdo->prepare(
+    $stmt = db()->prepare(
         'UPDATE productos
             SET id_subcategoria = ?,
                 nombre = ?,
@@ -593,7 +633,7 @@ function actualizarProducto(int $idProducto, array $datos): void
 }
 
 /**
- * Activa o desactiva un producto en el catalogo sin eliminarlo de la BD.
+ * Activa o desactiva un producto en el catalogo sin eliminarlo.
  *
  * @param int $idProducto ID del producto.
  * @param bool $activo True para activar, false para desactivar.
@@ -603,18 +643,9 @@ function actualizarProducto(int $idProducto, array $datos): void
  */
 function cambiarActivoProducto(int $idProducto, bool $activo): void
 {
-    if ($idProducto <= 0) {
-        throw new RuntimeException('Producto no valido.');
-    }
+    _verificarProducto($idProducto);
 
-    $pdo = db();
-    $chk = $pdo->prepare('SELECT 1 FROM productos WHERE id_producto = ? LIMIT 1');
-    $chk->execute([$idProducto]);
-    if (!$chk->fetchColumn()) {
-        throw new RuntimeException('El producto indicado no existe.');
-    }
-
-    $stmt = $pdo->prepare('UPDATE productos SET activo = ? WHERE id_producto = ?');
+    $stmt = db()->prepare('UPDATE productos SET activo = ? WHERE id_producto = ?');
     $stmt->execute([$activo ? 1 : 0, $idProducto]);
 }
 
@@ -630,12 +661,11 @@ function cambiarActivoProducto(int $idProducto, bool $activo): void
  */
 function listarMesas(): array
 {
-    $stmt = db()->query(
+    return db()->query(
         'SELECT id_mesa, numero, capacidad, estado
            FROM mesas
           ORDER BY numero ASC'
-    );
-    return $stmt->fetchAll();
+    )->fetchAll();
 }
 
 /**
@@ -660,10 +690,10 @@ function cambiarEstadoMesa(int $idMesa, string $estado): void
  */
 
 /**
- * Convierte el origen usado en Proyecto 2 ('rapido') al ENUM del esquema ('mostrador').
+ * Convierte el origen de la app ('rapido') al ENUM de la BD ('mostrador').
  *
  * @param string $origen Origen del pedido ('rapido', 'mostrador' o 'mesa').
- * @return string Valor valido para la columna pedidos.origen ('mostrador' o 'mesa').
+ * @return string Valor para la columna pedidos.origen ('mostrador' o 'mesa').
  * @throws Exception Si el origen no es reconocido.
  */
 function origenParaDb(string $origen): string
@@ -678,16 +708,14 @@ function origenParaDb(string $origen): string
 }
 
 /**
- * Crea un pedido con sus platos dentro de una transaccion PDO.
- * Calcula el total directamente desde los precios activos en BD, verifica
- * existencias suficientes con SELECT ... FOR UPDATE y descuenta el stock.
+ * Crea un pedido con su detalle y descuenta el stock dentro de una transaccion PDO.
+ * Calcula el total desde los precios activos en BD y bloquea las filas con FOR UPDATE.
  *
- * @param array<string, mixed> $c Cabecera del pedido: origen, id_mesa, comensal,
- *        id_usuario, id_seccion, estado, nota, metodo_pago, cobrado.
+ * @param array<string, mixed> $c Cabecera: origen, id_mesa, comensal, id_usuario, id_seccion, estado, nota, metodo_pago, cobrado.
  * @param array<int|string, int|string> $carrito Mapa [idProducto => cantidad].
  * @return int ID autogenerado del nuevo pedido.
  * @throws Exception Si usuario, estado, origen o metodo de pago son invalidos.
- * @throws RuntimeException Si el carrito no contiene productos activos validos o falta stock.
+ * @throws RuntimeException Si no hay productos validos, alguno no esta activo o falta stock.
  * @throws PDOException Si ocurre un error SQL durante la transaccion.
  */
 function crearPedido(array $c, array $carrito): int
@@ -698,73 +726,62 @@ function crearPedido(array $c, array $carrito): int
     $idUsuario = isset($c['id_usuario']) ? (int) $c['id_usuario'] : (int) ($_SESSION['idUsuario'] ?? 0);
     $idSeccion = (int) ($c['id_seccion'] ?? 1);
     $estado    = $c['estado'] ?? 'pendiente';
-    $nota      = isset($c['nota']) && trim((string) $c['nota']) !== '' ? trim((string) $c['nota']) : null;
+    $notaLimpia = trim((string) ($c['nota'] ?? ''));
+    $nota      = $notaLimpia !== '' ? $notaLimpia : null;
     $metodo    = $c['metodo_pago'] ?? null;
     $cobrado   = !empty($c['cobrado']) ? 1 : 0;
 
     if ($idUsuario <= 0) {
         throw new Exception('Usuario no valido para crear el pedido.');
     }
-    if (!in_array($estado, ['pendiente', 'en_preparacion', 'listo', 'entregado', 'cancelado'], true)) {
+    if (!in_array($estado, _estadosPedido(), true)) {
         throw new Exception('Estado de pedido invalido.');
     }
     if ($metodo !== null) {
         validarMetodoPago($metodo);
     }
 
-    $cantidades = [];
-    foreach ($carrito as $idProd => $cant) {
-        $idInt   = (int) $idProd;
-        $cantInt = (int) $cant;
-        if ($idInt > 0 && $cantInt > 0) {
-            $cantidades[$idInt] = ($cantidades[$idInt] ?? 0) + $cantInt;
-        }
+    $cantidades = _normalizarCarrito($carrito);
+    if (empty($cantidades)) {
+        throw new RuntimeException('El pedido no tiene productos validos.');
     }
 
     $pdo = db();
-    // Transaccion atomica en PHP (sin SP por restriccion #1370 de InfinityFree) para cabecera + detalle + stock
     $pdo->beginTransaction();
 
     try {
+        $ids = array_keys($cantidades);
+        // Ordenamos por ID para adquirir los bloqueos siempre igual y evitar deadlocks
+        sort($ids, SORT_NUMERIC);
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $stmtProd     = $pdo->prepare(
+            "SELECT id_producto, nombre, precio, stock
+               FROM productos
+              WHERE id_producto IN ($placeholders) AND activo = 1
+              ORDER BY id_producto ASC
+              FOR UPDATE"
+        );
+        $stmtProd->execute($ids);
+
         $precios = [];
         $nombres = [];
         $total   = 0.0;
-
-        if (!empty($cantidades)) {
-            $ids = array_keys($cantidades);
-            // Ordenamos los IDs para bloquear las filas siempre en el mismo orden y evitar deadlocks
-            sort($ids, SORT_NUMERIC);
-            $placeholders = implode(',', array_fill(0, count($ids), '?'));
-            $stmtProd     = $pdo->prepare(
-                "SELECT id_producto, nombre, precio, stock
-                   FROM productos
-                  WHERE id_producto IN ($placeholders) AND activo = 1
-                  ORDER BY id_producto ASC
-                  FOR UPDATE"
-            );
-            $stmtProd->execute($ids);
-
-            while ($row = $stmtProd->fetch()) {
-                $idP         = (int) $row['id_producto'];
-                $cantPedida  = $cantidades[$idP];
-                $stockActual = (int) $row['stock'];
-                if ($stockActual < $cantPedida) {
-                    throw new RuntimeException('Stock insuficiente para ' . $row['nombre'] . '.');
-                }
-                $precio        = (float) $row['precio'];
-                $precios[$idP] = $precio;
-                $nombres[$idP] = (string) $row['nombre'];
-                $total        += $precio * $cantPedida;
+        while ($row = $stmtProd->fetch()) {
+            $idP        = (int) $row['id_producto'];
+            $cantPedida = $cantidades[$idP];
+            if ((int) $row['stock'] < $cantPedida) {
+                throw new RuntimeException('Stock insuficiente para ' . $row['nombre'] . '.');
             }
-            $total = round($total, 2);
-            // Un plato desactivado o inexistente no debe desaparecer del pedido en silencio
-            if (count($precios) !== count($cantidades)) {
-                throw new RuntimeException('Algun producto del pedido ya no esta disponible.');
-            }
+            $precio        = (float) $row['precio'];
+            $precios[$idP] = $precio;
+            $nombres[$idP] = (string) $row['nombre'];
+            $total        += $precio * $cantPedida;
         }
+        $total = round($total, 2);
 
-        if (empty($precios)) {
-            throw new RuntimeException('El pedido no tiene productos validos.');
+        // Un plato desactivado o inexistente no debe omitirse en silencio
+        if (count($precios) !== count($cantidades)) {
+            throw new RuntimeException('Algun producto del pedido ya no esta disponible.');
         }
 
         $stmtPed = $pdo->prepare(
@@ -785,37 +802,29 @@ function crearPedido(array $c, array $carrito): int
             $cobrado,
             date('Y-m-d H:i:s'),
         ]);
-
         $idPedido = (int) $pdo->lastInsertId();
 
-        if (!empty($precios)) {
-            $stmtDet = $pdo->prepare(
-                'INSERT INTO pedido_detalle (id_pedido, id_producto, cantidad, precio, preparado)
-                 VALUES (?, ?, ?, ?, 0)'
-            );
-            $stmtStock = $pdo->prepare(
-                'UPDATE productos
-                    SET stock = stock - ?
-                  WHERE id_producto = ? AND stock >= ?'
-            );
-            foreach ($cantidades as $idProd => $cant) {
-                if (!isset($precios[$idProd])) {
-                    continue;
-                }
-                $stmtDet->execute([$idPedido, $idProd, $cant, $precios[$idProd]]);
-                $stmtStock->execute([$cant, $idProd, $cant]);
-                if ($stmtStock->rowCount() === 0) {
-                    throw new RuntimeException('Stock insuficiente para ' . $nombres[$idProd] . '.');
-                }
+        $stmtDet = $pdo->prepare(
+            'INSERT INTO pedido_detalle (id_pedido, id_producto, cantidad, precio, preparado)
+             VALUES (?, ?, ?, ?, 0)'
+        );
+        $stmtStock = $pdo->prepare(
+            'UPDATE productos
+                SET stock = stock - ?
+              WHERE id_producto = ? AND stock >= ?'
+        );
+        foreach ($cantidades as $idProd => $cant) {
+            $stmtDet->execute([$idPedido, $idProd, $cant, $precios[$idProd]]);
+            $stmtStock->execute([$cant, $idProd, $cant]);
+            if ($stmtStock->rowCount() === 0) {
+                throw new RuntimeException('Stock insuficiente para ' . $nombres[$idProd] . '.');
             }
         }
 
-        // Confirma cabecera, detalle y descuento de stock juntos
         $pdo->commit();
         return $idPedido;
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
-            // Revierte cabecera, detalle y stock si falla cualquier paso
             $pdo->rollBack();
         }
         throw $e;
@@ -823,7 +832,7 @@ function crearPedido(array $c, array $carrito): int
 }
 
 /**
- * Busca un pedido por su ID (convierte 'mostrador' a 'rapido').
+ * Busca un pedido por su ID.
  *
  * @param int $idPedido ID del pedido.
  * @return array<string, mixed>|null Datos del pedido o null si no existe.
@@ -831,22 +840,12 @@ function crearPedido(array $c, array $carrito): int
  */
 function pedidoPorId(int $idPedido): ?array
 {
-    $stmt = db()->prepare(
-        "SELECT id_pedido, id_pedido AS numero_pedido,
-                CASE WHEN origen = 'mostrador' THEN 'rapido' ELSE origen END AS origen,
-                id_mesa, comensal, id_usuario, id_seccion, estado, nota,
-                metodo_pago, total, cobrado, fecha_hora
-           FROM pedidos
-          WHERE id_pedido = ?
-          LIMIT 1"
-    );
-    $stmt->execute([$idPedido]);
-    $row = $stmt->fetch();
-    return $row ?: null;
+    $filas = _consultarPedidos('id_pedido = ?', [$idPedido], 'LIMIT 1');
+    return $filas[0] ?? null;
 }
 
 /**
- * Lista pedidos cuyo estado este en la lista indicada, del mas antiguo al mas nuevo.
+ * Lista pedidos cuyos estados coincidan con los indicados, del mas antiguo al mas nuevo.
  *
  * @param array<int, string> $estados Lista de estados a consultar.
  * @return array<int, array<string, mixed>> Pedidos coincidentes.
@@ -854,26 +853,13 @@ function pedidoPorId(int $idPedido): ?array
  */
 function pedidosPorEstado(array $estados): array
 {
-    $validos = array_values(array_intersect(
-        $estados,
-        ['pendiente', 'en_preparacion', 'listo', 'entregado', 'cancelado']
-    ));
+    $validos = array_values(array_intersect($estados, _estadosPedido()));
     if (empty($validos)) {
         return [];
     }
 
     $placeholders = implode(',', array_fill(0, count($validos), '?'));
-    $stmt = db()->prepare(
-        "SELECT id_pedido, id_pedido AS numero_pedido,
-                CASE WHEN origen = 'mostrador' THEN 'rapido' ELSE origen END AS origen,
-                id_mesa, comensal, id_usuario, id_seccion, estado, nota,
-                metodo_pago, total, cobrado, fecha_hora
-           FROM pedidos
-          WHERE estado IN ($placeholders)
-          ORDER BY fecha_hora ASC, id_pedido ASC"
-    );
-    $stmt->execute($validos);
-    return $stmt->fetchAll();
+    return _consultarPedidos("estado IN ($placeholders)", $validos);
 }
 
 /**
@@ -885,17 +871,7 @@ function pedidosPorEstado(array $estados): array
  */
 function pedidosListosSinCobrar(int $idSeccion): array
 {
-    $stmt = db()->prepare(
-        "SELECT id_pedido, id_pedido AS numero_pedido,
-                CASE WHEN origen = 'mostrador' THEN 'rapido' ELSE origen END AS origen,
-                id_mesa, comensal, id_usuario, id_seccion, estado, nota,
-                metodo_pago, total, cobrado, fecha_hora
-           FROM pedidos
-          WHERE estado = 'listo' AND cobrado = 0 AND id_seccion = ?
-          ORDER BY fecha_hora ASC, id_pedido ASC"
-    );
-    $stmt->execute([$idSeccion]);
-    return $stmt->fetchAll();
+    return _consultarPedidos("estado = 'listo' AND cobrado = 0 AND id_seccion = ?", [$idSeccion]);
 }
 
 /**
@@ -913,7 +889,7 @@ function actualizarPedido(int $idPedido, array $campos): void
         return;
     }
 
-    // Lista blanca de columnas modificables para evitar inyeccion SQL al armar el SET dinamico
+    // Lista blanca de columnas para evitar inyeccion SQL al construir el SET dinamico
     $permitidos = [
         'origen', 'id_mesa', 'comensal', 'id_usuario', 'id_seccion',
         'estado', 'nota', 'metodo_pago', 'total', 'cobrado',
@@ -926,8 +902,7 @@ function actualizarPedido(int $idPedido, array $campos): void
         if (!in_array($clave, $permitidos, true)) {
             throw new Exception('Campo de pedido no permitido.');
         }
-
-        if ($clave === 'estado' && !in_array($valor, ['pendiente', 'en_preparacion', 'listo', 'entregado', 'cancelado'], true)) {
+        if ($clave === 'estado' && !in_array($valor, _estadosPedido(), true)) {
             throw new Exception('Estado de pedido invalido.');
         }
         if ($clave === 'metodo_pago' && $valor !== null) {
@@ -945,8 +920,7 @@ function actualizarPedido(int $idPedido, array $campos): void
     }
 
     $params[] = $idPedido;
-    $sql      = 'UPDATE pedidos SET ' . implode(', ', $sets) . ' WHERE id_pedido = ?';
-    $stmt     = db()->prepare($sql);
+    $stmt     = db()->prepare('UPDATE pedidos SET ' . implode(', ', $sets) . ' WHERE id_pedido = ?');
     $stmt->execute($params);
 }
 
@@ -999,7 +973,7 @@ function detallesDePedido(int $idPedido): array
 }
 
 /**
- * Alterna (tacha/destacha) el indicador preparado de una linea de pedido.
+ * Alterna el indicador preparado de una linea de pedido.
  *
  * @param int $idDetalle ID de la linea en pedido_detalle.
  * @return void
@@ -1016,7 +990,7 @@ function alternarPreparado(int $idDetalle): void
 }
 
 /**
- * Marca todas las lineas de un pedido como preparadas (preparado = 1).
+ * Marca todas las lineas de un pedido como preparadas.
  *
  * @param int $idPedido ID del pedido.
  * @return void
@@ -1030,14 +1004,12 @@ function marcarTodoPreparado(int $idPedido): void
 
 /**
  * Genera de forma atomica la factura de un pedido y lo marca cobrado/entregado.
- * Utiliza transaccion PDO y bloqueo SELECT ... FOR UPDATE (sin SP por error #1370
- * en InfinityFree). Los parametros $total y $idSeccion no se usan internamente:
- * el monto real se lee desde pedidos.total en la base de datos.
+ * Conserva $total y $idSeccion por compatibilidad, pero usa pedidos.total de BD.
  *
  * @param int $idPedido ID del pedido a cobrar.
- * @param float $total Parametro sin uso interno (se toma pedidos.total de BD).
+ * @param float $total Sin uso interno (el monto se lee de pedidos.total).
  * @param mixed $metodo Metodo de pago ('efectivo', 'yappy' o 'tarjeta').
- * @param int $idSeccion Parametro sin uso interno (conservado por compatibilidad).
+ * @param int $idSeccion Sin uso interno (conservado por compatibilidad).
  * @param bool $exigirListo Si es true, exige que el pedido este en estado 'listo'.
  * @return int ID autogenerado de la factura creada.
  * @throws Exception Si el metodo de pago es invalido.
@@ -1049,11 +1021,10 @@ function crearFactura(int $idPedido, float $total, $metodo, int $idSeccion, bool
     validarMetodoPago($metodo);
 
     $pdo = db();
-    // Transaccion atomica en PHP (sin SP por error #1370 de InfinityFree) para factura + estado de cobro
     $pdo->beginTransaction();
 
     try {
-        // SELECT ... FOR UPDATE bloquea la fila del pedido para evitar doble cobro concurrente
+        // Bloqueamos la fila del pedido para evitar un doble cobro concurrente
         $stmtPed = $pdo->prepare(
             'SELECT id_pedido, total, cobrado, estado FROM pedidos WHERE id_pedido = ? FOR UPDATE'
         );
@@ -1072,12 +1043,10 @@ function crearFactura(int $idPedido, float $total, $metodo, int $idSeccion, bool
             throw new RuntimeException('Solo se pueden cobrar pedidos en estado listo.');
         }
 
-        $totalFinal = (float) $pedido['total'];
-
         $stmtIns = $pdo->prepare(
             'INSERT INTO facturas (id_pedido, total, metodo_pago, fecha_hora) VALUES (?, ?, ?, ?)'
         );
-        $stmtIns->execute([$idPedido, $totalFinal, $metodo, date('Y-m-d H:i:s')]);
+        $stmtIns->execute([$idPedido, (float) $pedido['total'], $metodo, date('Y-m-d H:i:s')]);
         $idFactura = (int) $pdo->lastInsertId();
 
         $stmtUpd = $pdo->prepare(
@@ -1096,8 +1065,7 @@ function crearFactura(int $idPedido, float $total, $metodo, int $idSeccion, bool
 }
 
 /**
- * Obtiene las facturas emitidas hoy (excluyendo pedidos cancelados), con filtros
- * opcionales por metodo de pago y origen, ordenadas de mas reciente a mas antigua.
+ * Obtiene las facturas emitidas hoy (no canceladas), con filtros opcionales.
  *
  * @param string|null $metodo Filtro de metodo ('efectivo', 'yappy', 'tarjeta') o null.
  * @param string|null $origen Filtro de origen ('mesa', 'rapido', 'mostrador') o null.
@@ -1106,6 +1074,7 @@ function crearFactura(int $idPedido, float $total, $metodo, int $idSeccion, bool
  */
 function facturasDeHoy(?string $metodo = null, ?string $origen = null): array
 {
+    // Rango calculado en PHP para respetar la zona horaria de config.php frente a MySQL
     $inicio = date('Y-m-d 00:00:00');
     $fin    = date('Y-m-d 00:00:00', strtotime('+1 day'));
 
@@ -1119,12 +1088,11 @@ function facturasDeHoy(?string $metodo = null, ?string $origen = null): array
                AND f.fecha_hora < ?";
     $params = [$inicio, $fin];
 
-    // Ignoramos valores fuera de la lista permitida sin lanzar excepciones
+    // Filtros invalidos se ignoran sin lanzar excepcion para tolerar querystrings sucios
     if ($metodo !== null && in_array($metodo, ['efectivo', 'yappy', 'tarjeta'], true)) {
         $sql .= ' AND f.metodo_pago = ?';
         $params[] = $metodo;
     }
-
     if ($origen !== null && in_array($origen, ['mesa', 'rapido', 'mostrador'], true)) {
         $sql .= ' AND p.origen = ?';
         $params[] = origenParaDb($origen);
@@ -1138,7 +1106,7 @@ function facturasDeHoy(?string $metodo = null, ?string $origen = null): array
 }
 
 /**
- * Consulta una factura por su ID junto con el origen, mesa y comensal del pedido.
+ * Consulta una factura por su ID con el origen, mesa y comensal del pedido.
  *
  * @param int $idFactura ID de la factura.
  * @return array<string, mixed>|null Datos de la factura o null si no existe.
@@ -1157,6 +1125,5 @@ function facturaPorId(int $idFactura): ?array
           LIMIT 1"
     );
     $stmt->execute([$idFactura]);
-    $row = $stmt->fetch();
-    return $row ?: null;
+    return $stmt->fetch() ?: null;
 }

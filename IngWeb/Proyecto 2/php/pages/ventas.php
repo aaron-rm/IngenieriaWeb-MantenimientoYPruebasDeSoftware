@@ -1,66 +1,33 @@
 <?php
 /**
- * ============================================================
- * ventas.php — Diario de ventas del turno actual (hoy).
- *
- * Consulta en MySQL las facturas emitidas en el dia actual (excluyendo
- * pedidos cancelados), calcula totales por metodo de pago y permite ver
- * el detalle de platos de cada factura en un modal.
- *
- * Roles: $rolesPermitidos = ['cashier', 'supervisor', 'gerente'].
- * Acciones POST/GET:
- *   - GET metodo ('efectivo' | 'yappy' | 'tarjeta'): filtra por metodo de pago.
- *   - GET origen ('mesa' | 'rapido'): filtra por origen del pedido.
- *   - GET verFactura (entero >= 1): abre el modal con el detalle de la factura.
- *   - POST: ninguna.
- * Dependencias de datos.php: facturasDeHoy(), facturaPorId(), detallesDePedido().
- * ============================================================
+ * ventas.php — Diario de ventas del turno actual (facturas de hoy, totales y detalle en modal).
+ * Roles: cashier, supervisor, gerente.
+ * Acciones POST: ninguna (solo filtros GET: metodo, origen, verFactura).
  */
 $rolesPermitidos = ['cashier', 'supervisor', 'gerente'];
 require_once __DIR__ . '/../includes/auth-check.php';
 require_once __DIR__ . '/../includes/datos.php';
 
-$rawMetodo     = $_GET['metodo'] ?? null;
-$rawOrigen     = $_GET['origen'] ?? null;
-$rawVerFactura = $_GET['verFactura'] ?? null;
-
-// Validamos filtros de entrada para evitar fallos con valores manipulados o arreglos
-$filtroMetodo = (is_string($rawMetodo) && in_array($rawMetodo, ['efectivo', 'yappy', 'tarjeta'], true))
-    ? $rawMetodo
-    : null;
-$filtroOrigen = (is_string($rawOrigen) && in_array($rawOrigen, ['mesa', 'rapido'], true))
-    ? $rawOrigen
+// Validamos parámetros GET contra listas blancas para ignorar valores manipulados
+$rawMetodo    = $_GET['metodo'] ?? null;
+$rawOrigen    = $_GET['origen'] ?? null;
+$filtroMetodo = (is_string($rawMetodo) && in_array($rawMetodo, ['efectivo', 'yappy', 'tarjeta'], true)) ? $rawMetodo : null;
+$filtroOrigen = (is_string($rawOrigen) && in_array($rawOrigen, ['mesa', 'rapido'], true)) ? $rawOrigen : null;
+$verFacturaId = (isset($_GET['verFactura']) && is_string($_GET['verFactura']))
+    ? (filter_var($_GET['verFactura'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null)
     : null;
 
-$verFacturaId = null;
-if (is_string($rawVerFactura)) {
-    $verInt = filter_var($rawVerFactura, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-    if ($verInt !== false) {
-        $verFacturaId = $verInt;
-    }
-}
+$facturas = facturasDeHoy($filtroMetodo, $filtroOrigen);
 
-// ---------------------------------------------------------
-// Consulta principal de facturas del dia (con filtros opcionales)
-// ---------------------------------------------------------
-$rows = facturasDeHoy($filtroMetodo, $filtroOrigen);
-
-$cantFacturas = 0;
-$totalDia = 0; $totalEfectivo = 0; $totalYappy = 0; $totalTarjeta = 0;
-$filas = [];
-foreach ($rows as $r) {
-    $total = (float) $r['total'];
+// Acumulamos totales por método de pago en una sola pasada sobre las facturas del turno
+$totales = ['dia' => 0.0, 'efectivo' => 0.0, 'yappy' => 0.0, 'tarjeta' => 0.0];
+foreach ($facturas as $r) {
+    $monto  = (float) $r['total'];
     $metodo = $r['metodo_pago'];
-    $cantFacturas++;
-    $totalDia += $total;
-    if ($metodo === 'efectivo') $totalEfectivo += $total;
-    elseif ($metodo === 'yappy') $totalYappy += $total;
-    elseif ($metodo === 'tarjeta') $totalTarjeta += $total;
-
-    $filas[] = [
-        (int) $r['id_factura'], $r['fecha_hora'], $r['origen'],
-        (int) $r['id_mesa'], $r['comensal'], $metodo, $total,
-    ];
+    $totales['dia'] += $monto;
+    if (isset($totales[$metodo])) {
+        $totales[$metodo] += $monto;
+    }
 }
 ?>
 <!DOCTYPE html>
@@ -100,18 +67,18 @@ foreach ($rows as $r) {
     <div class="summary-row">
         <div class="summary-card">
             <div class="summary-label">Facturas turno</div>
-            <div class="summary-val"><?= $cantFacturas ?></div>
+            <div class="summary-val"><?= count($facturas) ?></div>
         </div>
         <div class="summary-card">
             <div class="summary-label">Total turno</div>
-            <div class="summary-val pink">$<?= number_format($totalDia, 2) ?></div>
+            <div class="summary-val pink">$<?= number_format($totales['dia'], 2) ?></div>
         </div>
         <div class="summary-card">
             <div class="summary-label">Efectivo · Yappy · Tarjeta</div>
             <div class="breakdown-row">
-                <div class="breakdown-item"><span class="method">Efectivo</span><span class="amount">$<?= number_format($totalEfectivo, 2) ?></span></div>
-                <div class="breakdown-item"><span class="method">Yappy</span><span class="amount">$<?= number_format($totalYappy, 2) ?></span></div>
-                <div class="breakdown-item"><span class="method">Tarjeta</span><span class="amount">$<?= number_format($totalTarjeta, 2) ?></span></div>
+                <div class="breakdown-item"><span class="method">Efectivo</span><span class="amount">$<?= number_format($totales['efectivo'], 2) ?></span></div>
+                <div class="breakdown-item"><span class="method">Yappy</span><span class="amount">$<?= number_format($totales['yappy'], 2) ?></span></div>
+                <div class="breakdown-item"><span class="method">Tarjeta</span><span class="amount">$<?= number_format($totales['tarjeta'], 2) ?></span></div>
             </div>
         </div>
     </div>
@@ -122,19 +89,22 @@ foreach ($rows as $r) {
                 <tr><th>Fact.</th><th>Hora</th><th>Origen</th><th>Metodo Pago</th><th>Total</th><th>Acciones</th></tr>
             </thead>
             <tbody>
-            <?php if (empty($filas)): ?>
+            <?php if (empty($facturas)): ?>
                 <tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:32px">Sin facturas</td></tr>
-            <?php else: foreach ($filas as $f):
-                    [$idFactura, $fecha, $origen, $idMesa, $comensal, $metodo, $total] = $f;
-                    $origenLbl = ($origen === 'mesa') ? ('Mesa ' . $idMesa . ($comensal !== null ? ' · ' . $comensal : '')) : 'Rapido';
-                    $pillClass = ($metodo === 'efectivo') ? 'pill-efectivo' : (($metodo === 'tarjeta') ? 'pill-tarjeta' : 'pill-yappy-rest');
+            <?php else: foreach ($facturas as $r):
+                $idFactura = (int) $r['id_factura'];
+                $metodo    = $r['metodo_pago'];
+                $origenLbl = ($r['origen'] === 'mesa')
+                    ? ('Mesa ' . (int) $r['id_mesa'] . ($r['comensal'] !== null ? ' · ' . $r['comensal'] : ''))
+                    : 'Rapido';
+                $pillClass = ($metodo === 'efectivo') ? 'pill-efectivo' : (($metodo === 'tarjeta') ? 'pill-tarjeta' : 'pill-yappy-rest');
             ?>
                 <tr>
                     <td class="fact-num">#<?= $idFactura ?></td>
-                    <td class="fact-hora"><?= date('H:i', strtotime($fecha)) ?></td>
+                    <td class="fact-hora"><?= date('H:i', strtotime($r['fecha_hora'])) ?></td>
                     <td><?= htmlspecialchars($origenLbl) ?></td>
                     <td><span class="<?= $pillClass ?>"><?= htmlspecialchars(ucfirst($metodo)) ?></span></td>
-                    <td class="fact-total">$<?= number_format($total, 2) ?></td>
+                    <td class="fact-total">$<?= number_format((float) $r['total'], 2) ?></td>
                     <td>
                         <div class="action-links">
                             <a class="action-link" href="ventas.php?verFactura=<?= $idFactura ?>&metodo=<?= urlencode($filtroMetodo ?? '') ?>&origen=<?= urlencode($filtroOrigen ?? '') ?>">Ver</a>
@@ -146,12 +116,7 @@ foreach ($rows as $r) {
         </table>
     </div>
 
-    <?php /* ================= DETALLE DE FACTURA ================= */ ?>
-    <?php if ($verFacturaId !== null):
-        $rf = facturaPorId((int) $verFacturaId);
-        if ($rf):
-            $idPedidoF = (int) $rf['id_pedido'];
-    ?>
+    <?php if ($verFacturaId !== null && ($rf = facturaPorId($verFacturaId))): ?>
     <div class="modal-backdrop open">
         <div class="modal" style="max-width:520px">
             <div class="modal-header">
@@ -165,9 +130,7 @@ foreach ($rows as $r) {
                     <div class="factura-meta-item"><span class="factura-meta-label">Metodo</span><span class="factura-meta-val"><?= htmlspecialchars($rf['metodo_pago']) ?></span></div>
                 </div>
                 <div class="factura-items">
-                <?php
-                    foreach (detallesDePedido($idPedidoF) as $ri):
-                ?>
+                <?php foreach (detallesDePedido((int) $rf['id_pedido']) as $ri): ?>
                     <div class="factura-item-row">
                         <span><?= (int) $ri['cantidad'] ?>× <?= htmlspecialchars($ri['nombre']) ?></span>
                         <span>$<?= number_format($ri['cantidad'] * $ri['precio'], 2) ?></span>
@@ -179,7 +142,7 @@ foreach ($rows as $r) {
             <a href="ventas.php" class="btn-secondary btn-full" style="text-decoration:none;text-align:center;display:block">Cerrar</a>
         </div>
     </div>
-    <?php endif; endif; ?>
+    <?php endif; ?>
 
 </main>
 
