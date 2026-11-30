@@ -94,9 +94,8 @@ if ($expiradaPorInicio || $expiradaPorActividad) {
     session_regenerate_id(true);
     $_SESSION['iniciada']         = $ahora;
     $_SESSION['ultima_actividad'] = $ahora;
-
-    header('Location: ' . APP_URL . 'login.php');
-    exit;
+    // Sin redirigir: las paginas publicas siguen cargando y auth-check.php
+    // manda a login (o restaura "Recordarme") en las paginas protegidas.
 }
 
 $_SESSION['iniciada']         ??= $ahora;
