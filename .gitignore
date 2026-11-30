@@ -1,6 +1,7 @@
 # Credenciales locales (no se suben al repositorio)
 MantSoftware/Proyecto/.env
 MantSoftware/Proyecto/config/database.local.php
+IngWeb/Proyecto 2/config/database.local.php
 
 # Archivos temporales de pruebas
 .tmp/

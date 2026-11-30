@@ -1,0 +1,17 @@
+<?php
+/**
+ * logout.php — Cierra la sesion y regresa siempre a login.php
+ * (requisito explicito de la guia del profesor)
+ */
+require_once __DIR__ . '/includes/config.php';
+
+// Los datos viven en MySQL, asi que la sesion se puede borrar entera.
+$_SESSION = [];
+session_unset();
+session_destroy(); // destruye toda la informacion del usuario (rol, nombre, carrito, etc.)
+
+session_start();
+session_regenerate_id(true);
+
+header('Location: login.php');
+exit;

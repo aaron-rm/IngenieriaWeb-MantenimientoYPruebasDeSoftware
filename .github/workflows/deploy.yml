@@ -36,6 +36,7 @@ jobs:
       - name: Validate PHP syntax
         run: |
           find MantSoftware/Proyecto -name '*.php' -print0 | xargs -0 -n1 php -l
+          find "IngWeb/Proyecto 2" -name '*.php' -print0 | xargs -0 -n1 php -l
 
       # Las credenciales de MySQL no viven en el repositorio: se escriben aquí
       # desde los secretos de GitHub justo antes de subir los archivos. Si aún
@@ -58,12 +59,16 @@ jobs:
               );
             '
             cat MantSoftware/Proyecto/config/database.local.php | sed 's/=> .*/=> "***",/'
+            mkdir -p "IngWeb/Proyecto 2/config"
+            cp MantSoftware/Proyecto/config/database.local.php "IngWeb/Proyecto 2/config/database.local.php"
             echo "::notice::Credenciales de MySQL preparadas para el despliegue."
             if [ -z "$DB_PASS" ]; then
               echo "::warning::DB_PASS está vacío. Si tu base lo requiere, la conexión fallará."
             fi
           else
             printf '<?php\nreturn [];\n' > MantSoftware/Proyecto/config/database.local.php
+            mkdir -p "IngWeb/Proyecto 2/config"
+            cp MantSoftware/Proyecto/config/database.local.php "IngWeb/Proyecto 2/config/database.local.php"
             echo "::warning::Faltan DB_HOST, DB_NAME o DB_USER. El sitio se publicará sin base de datos; revisa php/estado.php y agrega los secretos DB_* en GitHub."
           fi
         env:
