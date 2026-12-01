@@ -1,21 +1,16 @@
 <?php
 /**
- * footer.php — Pie de pagina comun con enlaces de navegacion.
- *
- * Roles: Publico o cualquier rol autenticado (si hay sesion activa en
- * $_SESSION['rol'], agrega enlaces a Ordenes, Comandas y Cerrar sesion).
- * Acciones POST/GET: Ninguna.
- * Dependencias de datos.php: Ninguna (incluye includes/config.php).
+ * footer.php — Pie de página común con navegación rápida y carga de js/app.js.
+ * Roles: público o autenticado. Acciones: ninguna.
  */
 require_once __DIR__ . '/config.php';
-$logueadoFooter = isset($_SESSION['rol']);
 ?>
 <footer class="site-footer">
     <nav class="footer-nav">
         <a href="<?= APP_URL ?>home.php">Home</a>
         <span class="footer-sep">·</span>
         <a href="<?= APP_URL ?>sobre-nosotros.php">Sobre Nosotros</a>
-        <?php if ($logueadoFooter): ?>
+        <?php if (isset($_SESSION['rol'])): ?>
             <span class="footer-sep">·</span>
             <a href="<?= APP_URL ?>pages/orders.php">Ordenes</a>
             <span class="footer-sep">·</span>

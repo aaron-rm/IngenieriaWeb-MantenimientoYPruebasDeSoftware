@@ -1,27 +1,59 @@
 <?php
 /**
- * db.php — Conexion singleton a MySQL mediante PDO.
- *
- * Roles: No aplica (modulo de infraestructura incluido por includes/datos.php).
- * Acciones POST/GET: Ninguna.
- * Dependencias de datos.php: Ninguna (datos.php depende de este archivo).
- *
- * Orden de prioridad de credenciales:
- *   1. config/database.local.php (retorna ['host', 'port', 'name', 'user', 'pass'])
- *   2. Variables de entorno DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASS
- *   3. Respaldo en localhost / CLI: 127.0.0.1:3306, base mipedido_db, usuario root sin clave
+ * db.php — Resolución de credenciales y conexión singleton a MySQL mediante PDO.
+ * Roles: infraestructura interna (incluido por datos.php, recordar.php y reportes.php).
+ * Acciones: expone credencialesDb() y db(); responde HTTP 503 si no hay conexión disponible.
  */
 
-/**
- * Devuelve la instancia unica (singleton) de conexion PDO hacia MySQL.
- *
- * Resuelve las credenciales en orden de prioridad (archivo local, variables
- * de entorno y respaldo automatico solo en localhost/CLI). Si faltan datos
- * o falla la conexion, registra el error, responde HTTP 503 y termina la
- * ejecucion.
- *
- * @return PDO Conexion activa con modo de excepciones y sentencias preparadas nativas.
- */
+// Prioridad de credenciales: 1) config/database.local.php, 2) variables DB_*, 3) respaldo en localhost/CLI
+function credencialesDb(): array
+{
+    $cfg        = ['host' => '', 'port' => '', 'name' => '', 'user' => '', 'pass' => ''];
+    $tieneLocal = false;
+    $passLocal  = false;
+
+    $localFile = __DIR__ . '/../../config/database.local.php';
+    if (is_file($localFile) && is_array($local = require $localFile)) {
+        foreach (['host', 'port', 'name', 'user'] as $k) {
+            if (isset($local[$k]) && (is_int($local[$k]) || (is_string($local[$k]) && trim($local[$k]) !== ''))) {
+                $cfg[$k]    = trim((string) $local[$k]);
+                $tieneLocal = true;
+            }
+        }
+        // array_key_exists acepta clave vacía ("") usada en entornos locales como XAMPP
+        if ($tieneLocal && array_key_exists('pass', $local) && is_string($local['pass'])) {
+            $cfg['pass'] = $local['pass'];
+            $passLocal   = true;
+        }
+    }
+
+    $tieneEnv = false;
+    foreach (['host' => 'DB_HOST', 'port' => 'DB_PORT', 'name' => 'DB_NAME', 'user' => 'DB_USER'] as $k => $envKey) {
+        $val = getenv($envKey);
+        if ($cfg[$k] === '' && $val !== false && trim($val) !== '') {
+            $cfg[$k]  = trim($val);
+            $tieneEnv = true;
+        }
+    }
+    if (!$passLocal && ($tieneEnv || !$tieneLocal) && ($valPass = getenv('DB_PASS')) !== false) {
+        $cfg['pass'] = $valPass;
+    }
+
+    // El respaldo por defecto solo aplica en localhost/CLI para no usar credenciales locales en hosting
+    $esLocal = (PHP_SAPI === 'cli') || in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true);
+    if ($esLocal && ($cfg['host'] === '' || $cfg['name'] === '' || $cfg['user'] === '')) {
+        $cfg['host'] = $cfg['host'] !== '' ? $cfg['host'] : '127.0.0.1';
+        $cfg['name'] = $cfg['name'] !== '' ? $cfg['name'] : 'mipedido_db';
+        $cfg['user'] = $cfg['user'] !== '' ? $cfg['user'] : 'root';
+    }
+    if ($cfg['port'] === '') {
+        $cfg['port'] = '3306';
+    }
+
+    return $cfg;
+}
+
+// Reutiliza una única conexión PDO por petición para no agotar el límite de conexiones del servidor
 function db(): PDO
 {
     static $pdo = null;
@@ -29,84 +61,18 @@ function db(): PDO
         return $pdo;
     }
 
-    $remoteAddr = $_SERVER['REMOTE_ADDR'] ?? '';
-    $esLocal    = (PHP_SAPI === 'cli') || in_array($remoteAddr, ['127.0.0.1', '::1'], true);
-
-    $config = [
-        'host' => '',
-        'port' => '',
-        'name' => '',
-        'user' => '',
-        'pass' => '',
-    ];
-
-    // 1. Archivo local de credenciales
-    $localFile  = __DIR__ . '/../../config/database.local.php';
-    $tieneLocal = false;
-    $passLocal  = false;
-    if (is_file($localFile)) {
-        $local = require $localFile;
-        if (is_array($local)) {
-            foreach (['host', 'port', 'name', 'user'] as $k) {
-                if (isset($local[$k]) && (is_int($local[$k]) || (is_string($local[$k]) && trim($local[$k]) !== ''))) {
-                    $config[$k] = trim((string) $local[$k]);
-                    $tieneLocal = true;
-                }
-            }
-            // Se usa array_key_exists para aceptar clave vacia ("") en entornos locales como XAMPP
-            if ($tieneLocal && array_key_exists('pass', $local) && is_string($local['pass'])) {
-                $config['pass'] = $local['pass'];
-                $passLocal      = true;
-            }
-        }
-    }
-
-    // 2. Variables de entorno DB_*
-    $tieneEnv = false;
-    foreach (['host' => 'DB_HOST', 'port' => 'DB_PORT', 'name' => 'DB_NAME', 'user' => 'DB_USER'] as $k => $envKey) {
-        $val = getenv($envKey);
-        if ($config[$k] === '' && $val !== false && trim($val) !== '') {
-            $config[$k] = trim($val);
-            $tieneEnv   = true;
-        }
-    }
-    if (!$passLocal && ($tieneEnv || !$tieneLocal)) {
-        $valPass = getenv('DB_PASS');
-        if ($valPass !== false) {
-            $config['pass'] = $valPass;
-        }
-    }
-
-    // 3. Respaldo en localhost / CLI si faltan credenciales (nunca se aplica en hosting remoto)
-    if ($esLocal && ($config['host'] === '' || $config['name'] === '' || $config['user'] === '')) {
-        if ($config['host'] === '') $config['host'] = '127.0.0.1';
-        if ($config['port'] === '') $config['port'] = '3306';
-        if ($config['name'] === '') $config['name'] = 'mipedido_db';
-        if ($config['user'] === '') $config['user'] = 'root';
-    }
-
-    if ($config['port'] === '') {
-        $config['port'] = '3306';
-    }
-
-    if ($config['host'] === '' || $config['name'] === '' || $config['user'] === '') {
+    $cfg = credencialesDb();
+    if ($cfg['host'] === '' || $cfg['name'] === '' || $cfg['user'] === '') {
         http_response_code(503);
         exit('Base de datos no disponible');
     }
 
-    $dsn = sprintf(
-        'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',
-        $config['host'],
-        $config['port'],
-        $config['name']
-    );
-
+    $dsn = sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', $cfg['host'], $cfg['port'], $cfg['name']);
     try {
-        $pdo = new PDO($dsn, $config['user'], $config['pass'], [
+        $pdo = new PDO($dsn, $cfg['user'], $cfg['pass'], [
             PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            // Desactiva emulacion para usar sentencias preparadas nativas de MySQL
-            PDO::ATTR_EMULATE_PREPARES   => false,
+            PDO::ATTR_EMULATE_PREPARES   => false, // Fuerza sentencias preparadas nativas en MySQL
         ]);
     } catch (PDOException $e) {
         error_log($e->getMessage());
