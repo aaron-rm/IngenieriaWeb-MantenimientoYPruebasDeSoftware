@@ -1,43 +1,31 @@
 <?php
 /**
- * ============================================================
- * inventario.php — Administracion del inventario de platos y stock.
- *
- * Lista todos los productos con su seccion, categoria, subcategoria,
- * precio, stock y estado activo/inactivo; permite crear platos,
- * editarlos y activarlos o desactivarlos (patron Post/Redirect/Get).
- *
+ * inventario.php — Administración del catálogo de platos, precios y stock.
  * Roles: $rolesPermitidos = ['supervisor', 'gerente'].
- * Acciones POST/GET:
- *   - POST accion=crear (nombre, precio, stock, emoji, id_subcategoria, mas_vendido).
- *   - POST accion=actualizar (id_producto, nombre, precio, stock, emoji, id_subcategoria, mas_vendido).
- *   - POST accion=cambiarActivo (id_producto, activo): activa (1) o desactiva (0) un plato.
- *   - GET: ninguna.
- * Dependencias de datos.php: listarInventario(), listarSubcategorias(),
- *   crearProducto(), actualizarProducto(), cambiarActivoProducto().
- * ============================================================
+ * Acciones POST: crear, actualizar, cambiarActivo. GET: ninguna.
  */
 $rolesPermitidos = ['supervisor', 'gerente'];
 require_once __DIR__ . '/../includes/auth-check.php';
 require_once __DIR__ . '/../includes/datos.php';
 
-/**
- * Lee un campo escalar enviado por POST como cadena segura.
- *
- * @param string $clave Nombre del campo en $_POST.
- * @return string Valor como texto o cadena vacia si no es escalar.
- */
+// Descarta valores no escalares (p. ej. arreglos) para evitar errores de tipo al leer POST
 function leerCampoPost(string $clave): string
 {
     $valor = $_POST[$clave] ?? '';
     return is_scalar($valor) ? (string) $valor : '';
 }
 
-/**
- * Construye y valida preliminarmente el arreglo de datos de un plato desde POST.
- *
- * @return array<string, mixed> Datos listos para crearProducto() / actualizarProducto().
- */
+// Valida el ID de producto antes de delegar a datos.php para un error claro si falta
+function leerIdProductoPost(): int
+{
+    $id = filter_var(leerCampoPost('id_producto'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($id === false) {
+        throw new RuntimeException('Producto no valido.');
+    }
+    return (int) $id;
+}
+
+// Agrupa los campos del formulario de plato; el checkbox ausente equivale a 0
 function leerDatosProductoPost(): array
 {
     return [
@@ -50,37 +38,43 @@ function leerDatosProductoPost(): array
     ];
 }
 
-$accion    = $_POST['accion'] ?? null;
-$toast     = null;
-$toastTipo = 'success';
+// Comparte el mismo listado de opciones entre el alta y la edición en tabla
+function renderOpcionesSubcategoria(array $subcategorias, ?int $seleccionada = null): void
+{
+    foreach ($subcategorias as $sub) {
+        $idSub = (int) $sub['id_subcategoria'];
+        $sel   = ($seleccionada !== null && $idSub === $seleccionada) ? 'selected' : '';
+        $texto = htmlspecialchars($sub['seccion'] . ' · ' . $sub['categoria'] . ' · ' . $sub['nombre'], ENT_QUOTES, 'UTF-8');
+        echo "<option value=\"{$idSub}\" {$sel}>{$texto}</option>\n";
+    }
+}
+
+$accion = $_POST['accion'] ?? null;
 
 if ($accion !== null && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $toastTipo = 'success';
     try {
-        if ($accion === 'crear') {
-            crearProducto(leerDatosProductoPost());
-            $toast = 'Plato agregado al inventario.';
+        switch ($accion) {
+            case 'crear':
+                crearProducto(leerDatosProductoPost());
+                $toast = 'Plato agregado al inventario.';
+                break;
 
-        } elseif ($accion === 'actualizar') {
-            $idProducto = filter_var(leerCampoPost('id_producto'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            if ($idProducto === false) {
-                throw new RuntimeException('Producto no valido.');
-            }
-            actualizarProducto((int) $idProducto, leerDatosProductoPost());
-            $toast = 'Plato actualizado.';
+            case 'actualizar':
+                actualizarProducto(leerIdProductoPost(), leerDatosProductoPost());
+                $toast = 'Plato actualizado.';
+                break;
 
-        } elseif ($accion === 'cambiarActivo') {
-            $idProducto = filter_var(leerCampoPost('id_producto'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            if ($idProducto === false) {
-                throw new RuntimeException('Producto no valido.');
-            }
-            $nuevoEstado = (leerCampoPost('activo') === '1');
-            cambiarActivoProducto((int) $idProducto, $nuevoEstado);
-            $toast = $nuevoEstado
-                ? 'Plato activado: ya aparece en Ordenes.'
-                : 'Plato desactivado: ya no aparece en Ordenes.';
+            case 'cambiarActivo':
+                $nuevoEstado = (leerCampoPost('activo') === '1');
+                cambiarActivoProducto(leerIdProductoPost(), $nuevoEstado);
+                $toast = $nuevoEstado
+                    ? 'Plato activado: ya aparece en Ordenes.'
+                    : 'Plato desactivado: ya no aparece en Ordenes.';
+                break;
 
-        } else {
-            throw new RuntimeException('Accion no valida.');
+            default:
+                throw new RuntimeException('Accion no valida.');
         }
     } catch (PDOException $ex) {
         error_log($ex->getMessage());
@@ -91,17 +85,16 @@ if ($accion !== null && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $toastTipo = 'error';
     }
 
+    // Patrón Post/Redirect/Get para evitar reenvíos al recargar la página
     $_SESSION['toastInventario']     = $toast;
     $_SESSION['toastInventarioTipo'] = $toastTipo;
     header('Location: inventario.php');
     exit;
 }
 
-if ($toast === null) {
-    $toast     = $_SESSION['toastInventario'] ?? null;
-    $toastTipo = $_SESSION['toastInventarioTipo'] ?? 'success';
-    unset($_SESSION['toastInventario'], $_SESSION['toastInventarioTipo']);
-}
+$toast     = $_SESSION['toastInventario'] ?? null;
+$toastTipo = $_SESSION['toastInventarioTipo'] ?? 'success';
+unset($_SESSION['toastInventario'], $_SESSION['toastInventarioTipo']);
 
 $productos     = listarInventario();
 $subcategorias = listarSubcategorias();
@@ -112,7 +105,7 @@ $bajos      = 0;
 $agotados   = 0;
 
 foreach ($productos as $prod) {
-    $stockItem = (int) $prod['stock'];
+    $stockItem   = (int) $prod['stock'];
     $stockTotal += $stockItem;
     if ((int) $prod['activo'] === 1) {
         $activos++;
@@ -185,11 +178,7 @@ foreach ($productos as $prod) {
             <input type="number" name="precio" class="inv-input-precio" placeholder="Precio" step="0.01" min="0.01" required>
             <select name="id_subcategoria" required>
                 <option value="">-- Subcategoria --</option>
-                <?php foreach ($subcategorias as $sub): ?>
-                    <option value="<?= (int) $sub['id_subcategoria'] ?>">
-                        <?= htmlspecialchars($sub['seccion'] . ' · ' . $sub['categoria'] . ' · ' . $sub['nombre'], ENT_QUOTES, 'UTF-8') ?>
-                    </option>
-                <?php endforeach; ?>
+                <?php renderOpcionesSubcategoria($subcategorias); ?>
             </select>
             <input type="text" name="emoji" class="inv-input-emoji" placeholder="Emoji" maxlength="16">
             <input type="number" name="stock" class="inv-input-stock" placeholder="Stock" min="0" step="1" value="0" required>
@@ -229,11 +218,11 @@ foreach ($productos as $prod) {
                     </tr>
                 <?php else: ?>
                     <?php foreach ($productos as $producto):
-                        $id        = (int) $producto['id_producto'];
-                        $stockVal  = (int) $producto['stock'];
-                        $esActivo  = ((int) $producto['activo'] === 1);
-                        $clsStock  = $stockVal <= 0 ? 'stock-out' : ($stockVal <= 5 ? 'stock-low' : 'stock-ok');
-                        $txtStock  = $stockVal <= 0 ? 'Agotado' : ($stockVal <= 5 ? 'Bajo' : 'OK');
+                        $id       = (int) $producto['id_producto'];
+                        $stockVal = (int) $producto['stock'];
+                        $esActivo = ((int) $producto['activo'] === 1);
+                        $clsStock = $stockVal <= 0 ? 'stock-out' : ($stockVal <= 5 ? 'stock-low' : 'stock-ok');
+                        $txtStock = $stockVal <= 0 ? 'Agotado' : ($stockVal <= 5 ? 'Bajo' : 'OK');
                     ?>
                         <tr class="<?= $esActivo ? '' : 'inv-row-inactiva' ?>">
                             <td>
@@ -248,12 +237,7 @@ foreach ($productos as $prod) {
                             <td><?= htmlspecialchars((string) $producto['categoria'], ENT_QUOTES, 'UTF-8') ?></td>
                             <td>
                                 <select form="editar-<?= $id ?>" name="id_subcategoria" required>
-                                    <?php foreach ($subcategorias as $sub): ?>
-                                        <option value="<?= (int) $sub['id_subcategoria'] ?>"
-                                                <?= ((int) $sub['id_subcategoria'] === (int) $producto['id_subcategoria']) ? 'selected' : '' ?>>
-                                            <?= htmlspecialchars($sub['seccion'] . ' · ' . $sub['categoria'] . ' · ' . $sub['nombre'], ENT_QUOTES, 'UTF-8') ?>
-                                        </option>
-                                    <?php endforeach; ?>
+                                    <?php renderOpcionesSubcategoria($subcategorias, (int) $producto['id_subcategoria']); ?>
                                 </select>
                             </td>
                             <td>
@@ -293,6 +277,7 @@ foreach ($productos as $prod) {
             </table>
         </div>
 
+        <?php // HTML no permite <form> envolviendo <tr>; cada control usa el atributo form="id" ?>
         <?php foreach ($productos as $producto):
             $id       = (int) $producto['id_producto'];
             $esActivo = ((int) $producto['activo'] === 1);

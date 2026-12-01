@@ -1,30 +1,17 @@
 <?php
 /**
- * ============================================================
- * reportes.php — Reporte de ventas por seccion entre fechas.
- *
- * Consulta en MySQL las facturas emitidas entre las fechas 'desde' y 'hasta'
- * (por defecto hoy), agrupadas por seccion, con fila de total general.
- *
+ * reportes.php — Reporte de ventas por sección en un rango de fechas.
  * Roles: $rolesPermitidos = ['supervisor', 'gerente'].
- * Acciones POST/GET:
- *   - GET desde (Y-m-d): fecha inicial del reporte (por defecto hoy).
- *   - GET hasta (Y-m-d): fecha final del reporte (por defecto hoy).
- *   - POST: ninguna.
- * Dependencias: includes/auth-check.php, includes/reportes.php.
- * ============================================================
+ * Parámetros GET: desde (Y-m-d), hasta (Y-m-d), por defecto hoy. POST: ninguna.
  */
-
 $rolesPermitidos = ['supervisor', 'gerente'];
 require_once __DIR__ . '/../includes/auth-check.php';
 require_once __DIR__ . '/../includes/reportes.php';
 
-$hoy      = date('Y-m-d');
-$rawDesde = $_GET['desde'] ?? $hoy;
-$rawHasta = $_GET['hasta'] ?? $hoy;
-
-$desde = is_string($rawDesde) ? trim($rawDesde) : '';
-$hasta = is_string($rawHasta) ? trim($rawHasta) : '';
+$hoy = date('Y-m-d');
+// Verifica is_string para evitar avisos si se recibe un arreglo en la query string
+$desde = isset($_GET['desde']) ? (is_string($_GET['desde']) ? trim($_GET['desde']) : '') : $hoy;
+$hasta = isset($_GET['hasta']) ? (is_string($_GET['hasta']) ? trim($_GET['hasta']) : '') : $hoy;
 
 $error         = null;
 $filas         = [];
@@ -33,20 +20,21 @@ $totalGeneral  = 0.0;
 
 if (!esFechaValida($desde) || !esFechaValida($hasta)) {
     $error = 'Las fechas deben tener un formato válido (YYYY-MM-DD).';
+// Con formato YYYY-MM-DD válido el orden lexicográfico coincide con el cronológico
 } elseif ($desde > $hasta) {
     $error = 'La fecha "Desde" no puede ser mayor que la fecha "Hasta".';
 } else {
     try {
-        $filas = reporteVentasPorSeccion($desde, $hasta);
-        foreach ($filas as $fila) {
-            $totalFacturas += (int) $fila['facturas'];
-            $totalGeneral  += (float) $fila['total'];
-        }
+        $filas         = reporteVentasPorSeccion($desde, $hasta);
+        $totalFacturas = (int) array_sum(array_column($filas, 'facturas'));
+        $totalGeneral  = (float) array_sum(array_column($filas, 'total'));
     } catch (PDOException $ex) {
         error_log($ex->getMessage());
         $error = 'Error de base de datos al consultar el reporte. Intenta de nuevo.';
     }
 }
+
+$totalGeneralFmt = number_format($totalGeneral, 2);
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -96,7 +84,7 @@ if (!esFechaValida($desde) || !esFechaValida($hasta)) {
             </div>
             <div class="summary-card">
                 <div class="summary-label">Total general</div>
-                <div class="summary-val pink">$<?= number_format($totalGeneral, 2) ?></div>
+                <div class="summary-val pink">$<?= $totalGeneralFmt ?></div>
             </div>
             <div class="summary-card">
                 <div class="summary-label">Período consultado</div>
@@ -122,19 +110,21 @@ if (!esFechaValida($desde) || !esFechaValida($hasta)) {
                             Sin ventas registradas en el rango seleccionado
                         </td>
                     </tr>
-                <?php else: foreach ($filas as $fila): ?>
-                    <tr>
-                        <td><?= htmlspecialchars((string) $fila['seccion'], ENT_QUOTES, 'UTF-8') ?></td>
-                        <td class="fact-num"><?= (int) $fila['facturas'] ?></td>
-                        <td class="fact-total">$<?= number_format((float) $fila['total'], 2) ?></td>
-                    </tr>
-                <?php endforeach; endif; ?>
+                <?php else: ?>
+                    <?php foreach ($filas as $fila): ?>
+                        <tr>
+                            <td><?= htmlspecialchars((string) $fila['seccion'], ENT_QUOTES, 'UTF-8') ?></td>
+                            <td class="fact-num"><?= (int) $fila['facturas'] ?></td>
+                            <td class="fact-total">$<?= number_format((float) $fila['total'], 2) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                <?php endif; ?>
                 </tbody>
                 <tfoot>
                     <tr class="reportes-total-row">
                         <td>Total general</td>
                         <td class="fact-num"><?= $totalFacturas ?></td>
-                        <td class="fact-total">$<?= number_format($totalGeneral, 2) ?></td>
+                        <td class="fact-total">$<?= $totalGeneralFmt ?></td>
                     </tr>
                 </tfoot>
             </table>

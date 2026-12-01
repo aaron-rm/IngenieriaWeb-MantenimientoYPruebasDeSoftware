@@ -1,61 +1,46 @@
 <?php
 /**
- * ============================================================
- * secciones.php — Administracion de Secciones, Categorias y Cajeros.
- *
- * Permite crear secciones, agregar o eliminar categorias vacias y
- * asignar o remover usuarios con rol 'cashier' en cada seccion
- * (patron Post/Redirect/Get).
- *
+ * secciones.php — Administración de secciones, categorías y cajeros asignados.
  * Roles: $rolesPermitidos = ['supervisor', 'gerente'].
- * Acciones POST/GET:
- *   - POST accion=nuevaSeccion (nombre): crea una nueva seccion activa.
- *   - POST accion=nuevaCategoria (idSeccion, nombre): agrega categoria a la seccion.
- *   - POST accion=eliminarCategoria (idCategoria): elimina categoria sin subcategorias.
- *   - POST accion=asignarUsuario (idUsuario, idSeccion): asigna un cashier a la seccion.
- *   - POST accion=quitarUsuario (idUsuario): quita la seccion asignada al cashier.
- *   - GET: ninguna.
- * Dependencias de datos.php: crearSeccion(), crearCategoria(), eliminarCategoria(),
- *   asignarSeccion(), listarSecciones(), categoriasDeSeccion(), usuariosDeSeccion(),
- *   cashiersFueraDeSeccion().
- * ============================================================
+ * Acciones POST: nuevaSeccion, nuevaCategoria, eliminarCategoria, asignarUsuario, quitarUsuario. GET: ninguna.
  */
 $rolesPermitidos = ['supervisor', 'gerente'];
 require_once __DIR__ . '/../includes/auth-check.php';
 require_once __DIR__ . '/../includes/datos.php';
 
 $accion = $_POST['accion'] ?? null;
-$toast = null;
 
 if ($accion !== null && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $toast  = null;
+    $nombre = is_scalar($_POST['nombre'] ?? null) ? (string) $_POST['nombre'] : '';
+
     try {
-        // Crea una nueva seccion en estado activo
-        if ($accion === 'nuevaSeccion') {
-            $nombre = $_POST['nombre'];
-            crearSeccion($nombre);
-            $toast = "Seccion \"$nombre\" creada.";
+        switch ($accion) {
+            case 'nuevaSeccion':
+                crearSeccion($nombre);
+                $toast = "Seccion \"$nombre\" creada.";
+                break;
 
-        // Agrega una categoria a la seccion seleccionada
-        } elseif ($accion === 'nuevaCategoria') {
-            $idSeccion = (int) $_POST['idSeccion'];
-            $nombre = $_POST['nombre'];
-            crearCategoria($nombre, $idSeccion);
-            $toast = "Categoria \"$nombre\" agregada.";
+            case 'nuevaCategoria':
+                crearCategoria($nombre, (int) ($_POST['idSeccion'] ?? 0));
+                $toast = "Categoria \"$nombre\" agregada.";
+                break;
 
-        // Elimina una categoria solo si no tiene subcategorias asociadas
-        } elseif ($accion === 'eliminarCategoria') {
-            eliminarCategoria((int) $_POST['idCategoria']);
-            $toast = 'Categoria eliminada.';
+            case 'eliminarCategoria':
+                eliminarCategoria((int) ($_POST['idCategoria'] ?? 0));
+                $toast = 'Categoria eliminada.';
+                break;
 
-        // Asigna un usuario con rol cashier a la seccion indicada
-        } elseif ($accion === 'asignarUsuario') {
-            asignarSeccion((int) $_POST['idUsuario'], (int) $_POST['idSeccion']);
-            $toast = 'Usuario asignado a la seccion.';
+            case 'asignarUsuario':
+                asignarSeccion((int) ($_POST['idUsuario'] ?? 0), (int) ($_POST['idSeccion'] ?? 0));
+                $toast = 'Usuario asignado a la seccion.';
+                break;
 
-        // Quita la asignacion de seccion del usuario cashier (id_seccion = NULL)
-        } elseif ($accion === 'quitarUsuario') {
-            asignarSeccion((int) $_POST['idUsuario'], null);
-            $toast = 'Usuario removido de la seccion.';
+            case 'quitarUsuario':
+                // Pasar null desvincula al cajero de su sección actual
+                asignarSeccion((int) ($_POST['idUsuario'] ?? 0), null);
+                $toast = 'Usuario removido de la seccion.';
+                break;
         }
     } catch (PDOException $ex) {
         error_log($ex->getMessage());
@@ -63,15 +48,16 @@ if ($accion !== null && $_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Exception $ex) {
         $toast = 'Error: ' . $ex->getMessage();
     }
+
+    // Patrón Post/Redirect/Get para evitar reenvíos al recargar la página
     $_SESSION['toastSecciones'] = $toast;
     header('Location: secciones.php');
     exit;
 }
 
-if ($toast === null) {
-    $toast = $_SESSION['toastSecciones'] ?? null;
-    unset($_SESSION['toastSecciones']);
-}
+$toast = $_SESSION['toastSecciones'] ?? null;
+unset($_SESSION['toastSecciones']);
+$secciones = listarSecciones();
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -90,7 +76,7 @@ if ($toast === null) {
 <main class="main-content" style="min-height:auto">
 
     <?php if ($toast !== null): ?>
-        <div class="alert-box alert-success"><?= htmlspecialchars($toast) ?></div>
+        <div class="alert-box alert-success"><?= htmlspecialchars((string) $toast, ENT_QUOTES, 'UTF-8') ?></div>
     <?php endif; ?>
 
     <div class="secciones-toprow">
@@ -105,26 +91,24 @@ if ($toast === null) {
     </div>
 
     <div class="secciones-grid">
-    <?php
-        foreach (listarSecciones() as $rsec):
-            $idSeccion = (int) $rsec['id_seccion'];
-            $claseHeader = $idSeccion === 1 ? 'restaurante' : ($idSeccion === 2 ? 'bar' : 'default');
+    <?php foreach ($secciones as $rsec):
+        $idSeccion = (int) $rsec['id_seccion'];
+        // Las secciones 1 y 2 tienen estilos dedicados en secciones.css
+        $claseHeader = [1 => 'restaurante', 2 => 'bar'][$idSeccion] ?? 'default';
     ?>
         <div class="seccion-card">
             <div class="seccion-card-header <?= $claseHeader ?>">
-                <span class="seccion-name"><?= htmlspecialchars($rsec['nombre']) ?></span>
-                <span class="seccion-estado"><?= htmlspecialchars($rsec['estado']) ?></span>
+                <span class="seccion-name"><?= htmlspecialchars((string) $rsec['nombre'], ENT_QUOTES, 'UTF-8') ?></span>
+                <span class="seccion-estado"><?= htmlspecialchars((string) $rsec['estado'], ENT_QUOTES, 'UTF-8') ?></span>
             </div>
             <div class="seccion-body">
 
                 <div>
                     <div class="sec-sub-label">Categorias</div>
                     <div class="cat-chips">
-                    <?php
-                        foreach (categoriasDeSeccion($idSeccion) as $rcat):
-                    ?>
+                    <?php foreach (categoriasDeSeccion($idSeccion) as $rcat): ?>
                         <div class="cat-chip">
-                            <?= htmlspecialchars($rcat['nombre']) ?>
+                            <?= htmlspecialchars((string) $rcat['nombre'], ENT_QUOTES, 'UTF-8') ?>
                             <form method="post" action="secciones.php" style="display:inline">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="accion" value="eliminarCategoria">
@@ -149,14 +133,12 @@ if ($toast === null) {
                 <div>
                     <div class="sec-sub-label">Usuarios asignados</div>
                     <div class="user-list">
-                    <?php
-                        foreach (usuariosDeSeccion($idSeccion) as $rusr):
-                    ?>
+                    <?php foreach (usuariosDeSeccion($idSeccion) as $rusr): ?>
                         <div class="user-item">
-                            <div class="user-avatar color-1"><?= htmlspecialchars(strtoupper(mb_substr($rusr['nombre'], 0, 1))) ?></div>
+                            <div class="user-avatar color-1"><?= htmlspecialchars(strtoupper(mb_substr((string) $rusr['nombre'], 0, 1)), ENT_QUOTES, 'UTF-8') ?></div>
                             <div class="user-info">
-                                <div class="user-name"><?= htmlspecialchars($rusr['nombre']) ?></div>
-                                <div class="user-role"><?= htmlspecialchars($rusr['rol']) ?></div>
+                                <div class="user-name"><?= htmlspecialchars((string) $rusr['nombre'], ENT_QUOTES, 'UTF-8') ?></div>
+                                <div class="user-role"><?= htmlspecialchars((string) $rusr['rol'], ENT_QUOTES, 'UTF-8') ?></div>
                             </div>
                             <form method="post" action="secciones.php">
                                 <?= csrf_field() ?>
@@ -168,17 +150,15 @@ if ($toast === null) {
                     <?php endforeach; ?>
                     </div>
 
-                    <!-- Asignar un usuario libre (sin seccion) a esta seccion -->
+                    <?php // Cajeros activos fuera de esta sección (sin sección o asignados a otra) ?>
                     <form method="post" action="secciones.php" style="display:flex;gap:6px;margin-top:10px">
                         <?= csrf_field() ?>
                         <input type="hidden" name="accion" value="asignarUsuario">
                         <input type="hidden" name="idSeccion" value="<?= $idSeccion ?>">
                         <select name="idUsuario" required style="font-size:12px;padding:6px;border-radius:6px;border:1px solid var(--card-border);flex:1">
                             <option value="">-- Elegir usuario --</option>
-                            <?php
-                                foreach (cashiersFueraDeSeccion($idSeccion) as $rlib):
-                            ?>
-                                <option value="<?= (int) $rlib['id_usuario'] ?>"><?= htmlspecialchars($rlib['nombre']) ?></option>
+                            <?php foreach (cashiersFueraDeSeccion($idSeccion) as $rlib): ?>
+                                <option value="<?= (int) $rlib['id_usuario'] ?>"><?= htmlspecialchars((string) $rlib['nombre'], ENT_QUOTES, 'UTF-8') ?></option>
                             <?php endforeach; ?>
                         </select>
                         <button type="submit" class="btn-asignar">+ Asignar</button>
