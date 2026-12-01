@@ -114,6 +114,12 @@ mysql -u root -p mipedido_db < sql/procedimientos.sql
 
 En phpMyAdmin basta con seleccionar la base y ejecutar `schema.sql` y luego `procedimientos.sql`. El esquema crea 11 tablas (`secciones`, `usuarios`, `equipo`, `categorias`, `subcategorias`, `productos`, `mesas`, `pedidos`, `pedido_detalle`, `facturas`, `recordar_sesiones`) y carga los datos de ejemplo. La guía detallada está en [`sql/README.md`](MantSoftware/Proyecto/sql/README.md).
 
+Si la base ya estaba importada antes de la corrección de los datos del equipo, ejecutar también `sql/actualizar-equipo.sql`. Este script actualiza los nombres (formato `Apellido, Nombre`) y las cédulas de la tabla `equipo` sin volver a crear las tablas:
+
+```bash
+mysql -u root -p mipedido_db < sql/actualizar-equipo.sql
+```
+
 ### Configuración
 
 Copiar `.env.example` a `.env` y ajustar los valores. En local, `.env` debe incluir `APP_ENV=local` para mostrar los errores de PHP; en el servidor no se sube y la aplicación usa `production`.
@@ -188,9 +194,14 @@ Ejemplo: `php/api.php?accion=productos&seccion=1`.
 
 ### Despliegue
 
-El flujo `.github/workflows/deploy.yml` se ejecuta al hacer push a `main` o manualmente desde **Actions → Deploy to InfinityFree via FTP → Run workflow**. Valida la sintaxis de todos los archivos PHP, escribe `config/database.local.php` con los secretos `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASS`, y sincroniza el repositorio por FTP. También se requieren los secretos `FTP_SERVER`, `FTP_USERNAME` y `FTP_PASSWORD`.
+El flujo `.github/workflows/deploy.yml` se ejecuta al hacer push a `main` o manualmente desde **Actions → Deploy to InfinityFree via FTP → Run workflow**. Sus pasos son:
 
-Si faltan los secretos `DB_*`, el flujo publica el código con una advertencia y la aplicación queda sin conexión a MySQL; `php/estado.php` muestra exactamente qué falta. Para habilitar el sistema, agrega los cinco secretos en **Settings → Secrets and variables → Actions** y vuelve a ejecutar el workflow. La base de datos se importa una sola vez desde phpMyAdmin.
+1. Comprueba los secretos `FTP_SERVER`, `FTP_USERNAME` y `FTP_PASSWORD`; si falta alguno, el flujo se detiene con error.
+2. Valida la sintaxis de los archivos PHP de `MantSoftware/Proyecto/` y de `IngWeb/Proyecto 2/`.
+3. Escribe `config/database.local.php` con los secretos `DB_HOST`, `DB_PORT` (por defecto `3306`), `DB_NAME`, `DB_USER` y `DB_PASS`, y copia el mismo archivo a `IngWeb/Proyecto 2/config/`, ya que ambos proyectos usan la misma base.
+4. Sincroniza el repositorio por FTP en `/htdocs/`, sin subir `.git`, `.github`, `node_modules` ni `.env`.
+
+Si faltan `DB_HOST`, `DB_NAME` o `DB_USER`, el flujo publica el código con una advertencia y la aplicación queda sin conexión a MySQL; `php/estado.php` muestra exactamente qué falta. Para habilitar el sistema, agrega los cinco secretos en **Settings → Secrets and variables → Actions** y vuelve a ejecutar el workflow. La base de datos se importa una sola vez desde phpMyAdmin.
 
 ## Organización de los proyectos MiPedido
 
