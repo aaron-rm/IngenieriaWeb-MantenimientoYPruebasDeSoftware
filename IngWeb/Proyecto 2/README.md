@@ -21,27 +21,42 @@ Proyecto 2/
 ├── img/
 │   ├── logo-malu.png                # Logo del restaurante
 │   └── aaron.png, jaziel.jpeg, kaki.png, rogel.jpeg, ruth.jpeg
+├── js/app.js                        # data-auto-submit y data-confirm (CSP sin JS en línea)
 ├── php/
-│   ├── home.php                     # Inicio público con noticias
-│   ├── sobre-nosotros.php           # Información del equipo (tabla equipo)
-│   ├── login.php                    # Inicio de sesión
-│   ├── logout.php                   # Cierre de sesión
-│   ├── includes/
-│   │   ├── config.php               # Sesión, zona horaria y rutas BASE_URL/APP_URL
-│   │   ├── db.php                   # Conexión singleton PDO a MySQL
-│   │   ├── datos.php                # Capa de acceso a datos y transacciones
-│   │   ├── auth-check.php           # Control de sesión y roles permitidos
-│   │   ├── header.php               # Banner superior y menú por rol
-│   │   └── footer.php               # Pie de página
-│   └── pages/
-│       ├── orders.php               # Pedido rápido, mesas y cobro
-│       ├── comandas.php             # Pantalla de cocina (auto-refresco cada 6s)
-│       ├── secciones.php            # Secciones, categorías y asignación de cajeros
-│       └── ventas.php               # Diario de ventas del día y detalle de factura
+│   ├── home.php, sobre-nosotros.php, login.php, estado.php   # Controladores públicos
+│   ├── logout.php, api.php          # Controladores sin vista (redirección / JSON)
+│   ├── models/                      # MODELO: funciones por tabla (Pedido, Producto, Factura, Reporte...)
+│   ├── views/                       # VISTA: solo HTML de cada página (views/pages/ para las internas)
+│   ├── pages/                       # CONTROLADORES internos: orders, comandas, ventas, inventario, secciones, reportes
+│   ├── errores/                     # Páginas 404, 419 y 500
+│   └── includes/
+│       ├── config.php               # Sesión, cabeceras de seguridad y rutas BASE_URL/APP_URL
+│       ├── db.php                   # Conexión singleton PDO a MySQL
+│       ├── datos.php                # Carga todos los modelos de php/models/
+│       ├── auth-check.php           # Control de sesión y roles permitidos
+│       ├── csrf.php, recordar.php   # Token CSRF y cookie "Recordarme"
+│       └── header.php, footer.php   # Banner, menú por rol y pie
 └── sql/
     ├── crear-base-local.sql         # Crea la BD local mipedido_db
-    └── schema.sql                   # Tablas e inserts iniciales
+    ├── schema.sql                   # Tablas e inserts iniciales
+    └── procedimientos.sql           # sp_reporte_ventas (solo en local)
 ```
+
+## Arquitectura MVC
+
+Cada petición entra por un **controlador** (`php/*.php` o `php/pages/*.php`): comprueba sesión y rol, valida el POST (CSRF), llama al **modelo** (`php/models/*.php`, consultas PDO preparadas) y al final hace `require` de su **vista** (`php/views/...`), que solo pinta las variables ya preparadas con `htmlspecialchars`. Las URLs no cambian.
+
+## Cumplimiento del enunciado (Proyecto 2)
+
+| Requisito | Dónde |
+| --- | --- |
+| HTML5 y CSS | `php/views/`, `css/` |
+| MVC | `php/models/`, `php/views/`, controladores en `php/` y `php/pages/` |
+| BD MySQL con varias tablas | `sql/schema.sql` (11 tablas) |
+| Procedimiento almacenado | `sql/procedimientos.sql` → `sp_reporte_ventas`, llamado en `models/Reporte.php` (con respaldo SQL porque InfinityFree prohíbe procedimientos, #1370) |
+| Web service | `php/api.php` (JSON: productos, comandas, reporte) |
+| Cookies y sesiones | Sesión con roles y expiración 2 h; cookie "Recordarme" 30 días (`includes/recordar.php`) |
+| Seguridad de formularios | CSRF, PDO preparado, `htmlspecialchars`, `password_verify`, CSP y cabeceras |
 
 ## Requisitos
 
@@ -51,7 +66,7 @@ Proyecto 2/
 
 ## Ejecución en local
 
-1. En **XAMPP / phpMyAdmin** (o cliente MySQL), importa primero `sql/crear-base-local.sql` para crear `mipedido_db` y después `sql/schema.sql` para crear las tablas y cargar los datos iniciales.
+1. En **XAMPP / phpMyAdmin** (o cliente MySQL), importa primero `sql/crear-base-local.sql` para crear `mipedido_db`, después `sql/schema.sql` para crear las tablas y cargar los datos iniciales, y por último `sql/procedimientos.sql`.
 2. Credenciales: `php/includes/db.php` busca en orden `config/database.local.php`, variables de entorno `DB_*` y, si estás en `localhost` o CLI, usa por defecto `127.0.0.1:3306`, base `mipedido_db` y usuario `root` sin contraseña. Si tu MySQL local usa otra configuración, copia `config/database.local.example.php` como `config/database.local.php` y complétalo.
 3. Arranca el servidor integrado de PHP desde la carpeta `IngWeb/`:
 
