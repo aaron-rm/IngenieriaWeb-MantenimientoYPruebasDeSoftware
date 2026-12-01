@@ -1,30 +1,22 @@
 <?php
 /**
- * ============================================================
- * home.php — Pagina de inicio (publica)
- * Roles: Publica (no requiere sesion; no define $rolesPermitidos).
- * Acciones POST/GET: Ninguna (solo muestra $_SESSION['mensajeError'] si existe).
- * Dependencias de datos.php: Ninguna (solo incluye includes/config.php).
+ * home.php — Pagina de inicio: bienvenida, 3 noticias (2 articulos + 1 video) y enlace a login.
  *
- * Requisitos cumplidos aqui:
- *   - <title> propio y distinto al resto de paginas
- *   - Tags <header>, <nav>, <section>, <footer>
- *   - 3 noticias (2 articulos + 1 video) con enlace a la fuente
- *   - Opcion de Login visible
- * ============================================================
+ * Roles: Publica (no requiere sesion).
+ * Acciones POST/GET: Ninguna (solo muestra $_SESSION['mensajeError'] si existe).
+ * Dependencias: includes/config.php.
  */
 require_once __DIR__ . '/includes/config.php';
 
-// Mensaje de error que pudo haber dejado auth-check.php (rol sin permiso)
+// Mensaje de error que dejo auth-check.php (rol sin permiso); se muestra una sola vez
 $msgError = $_SESSION['mensajeError'] ?? null;
-if ($msgError !== null) unset($_SESSION['mensajeError']);
+unset($_SESSION['mensajeError']);
 ?>
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <!-- Titulo unico de esta pagina -->
     <title>Home · Restaurante MaLu</title>
     <link rel="stylesheet" href="<?= CSS_URL ?>main.css">
     <link rel="stylesheet" href="<?= CSS_URL ?>layout.css">
@@ -37,7 +29,7 @@ if ($msgError !== null) unset($_SESSION['mensajeError']);
     <main class="public-main">
 
         <?php if ($msgError !== null): ?>
-            <div class="alert-box alert-error">⚠ <?= htmlspecialchars($msgError) ?></div>
+            <div class="alert-box alert-error">⚠ <?= htmlspecialchars($msgError, ENT_QUOTES, 'UTF-8') ?></div>
         <?php endif; ?>
 
         <!-- ================= HERO / BIENVENIDA ================= -->

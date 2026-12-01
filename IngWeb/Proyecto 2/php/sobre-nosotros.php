@@ -18,7 +18,6 @@ require_once __DIR__ . '/includes/datos.php';
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <!-- Titulo unico de esta pagina -->
     <title>Sobre Nosotros · Restaurante MaLu</title>
     <link rel="stylesheet" href="<?= CSS_URL ?>main.css">
     <link rel="stylesheet" href="<?= CSS_URL ?>layout.css">

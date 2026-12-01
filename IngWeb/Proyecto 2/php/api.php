@@ -6,7 +6,7 @@
  *   - GET ?accion=productos: cualquier rol autenticado (usa seccion del usuario o ?seccion).
  *   - GET ?accion=comandas: cualquier rol autenticado.
  *   - GET ?accion=reporte: solo 'gerente' y 'supervisor'.
- * Acciones POST/GET: Solo GET.
+ * Metodo: solo GET (otro metodo responde 405). Respuesta: {ok,data} o {error}.
  * Dependencias: includes/config.php, includes/reportes.php (y datos.php).
  */
 
@@ -58,6 +58,23 @@ function leerEnteroGet(string $clave, int $minimo, ?int $porDefecto = null): ?in
     return (int) $valor;
 }
 
+/**
+ * Lee un parametro de texto de $_GET (recortado); 400 si no es un string.
+ *
+ * @param string $clave Nombre del parametro en $_GET.
+ * @param string $porDefecto Valor si el parametro no viene.
+ * @return string Texto sin espacios en los extremos.
+ */
+function leerTextoGet(string $clave, string $porDefecto = ''): string
+{
+    $valor = $_GET[$clave] ?? $porDefecto;
+    if (!is_string($valor)) {
+        responderJson(['error' => "El parámetro {$clave} es inválido."], 400);
+    }
+
+    return trim($valor);
+}
+
 // Solo se aceptan peticiones GET
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
     header('Allow: GET');
@@ -71,30 +88,19 @@ if (!is_string($rolSesion) || $rolSesion === '') {
     responderJson(['error' => 'No autenticado.'], 401);
 }
 
-$rawAccion = $_GET['accion'] ?? 'productos';
-if (!is_string($rawAccion)) {
-    responderJson(['error' => 'El parámetro accion es inválido.'], 400);
-}
-$accion = trim($rawAccion);
+$accion = leerTextoGet('accion', 'productos');
 
 try {
     if ($accion === 'productos') {
-        $idSeccionSesion = isset($_SESSION['idSeccion']) ? (int) $_SESSION['idSeccion'] : null;
-        $idSeccion = $idSeccionSesion ?? (int) leerEnteroGet('seccion', 1, 1);
-
-        $idCategoria = leerEnteroGet('categoria', 0, null);
-        if ($idCategoria === 0) {
-            $idCategoria = null;
-        }
-
-        $rawTexto = $_GET['texto'] ?? '';
-        if (!is_string($rawTexto)) {
-            responderJson(['error' => 'El parámetro texto es inválido.'], 400);
-        }
+        // Un usuario con seccion asignada solo ve la suya; el resto elige con ?seccion
+        $idSeccion = isset($_SESSION['idSeccion'])
+            ? (int) $_SESSION['idSeccion']
+            : (int) leerEnteroGet('seccion', 1, 1);
+        $idCategoria = leerEnteroGet('categoria', 0) ?: null; // 0 = todas las categorias
 
         responderJson([
             'ok'   => true,
-            'data' => productosPorSeccion($idSeccion, $idCategoria, trim($rawTexto)),
+            'data' => productosPorSeccion($idSeccion, $idCategoria, leerTextoGet('texto')),
         ]);
     }
 
@@ -105,10 +111,7 @@ try {
         }
         unset($pedido);
 
-        responderJson([
-            'ok'   => true,
-            'data' => $pedidos,
-        ]);
+        responderJson(['ok' => true, 'data' => $pedidos]);
     }
 
     if ($accion === 'reporte') {
@@ -116,15 +119,9 @@ try {
             responderJson(['error' => 'No autorizado.'], 403);
         }
 
-        $rawDesde = $_GET['desde'] ?? date('Y-m-01');
-        $rawHasta = $_GET['hasta'] ?? date('Y-m-d');
-
-        if (!is_string($rawDesde) || !is_string($rawHasta)) {
-            responderJson(['error' => 'Los parámetros de fecha son inválidos.'], 400);
-        }
-
-        $desde = ($rawDesde === '') ? date('Y-m-01') : trim($rawDesde);
-        $hasta = ($rawHasta === '') ? date('Y-m-d') : trim($rawHasta);
+        // Por defecto: del primer dia del mes a hoy
+        $desde = leerTextoGet('desde') ?: date('Y-m-01');
+        $hasta = leerTextoGet('hasta') ?: date('Y-m-d');
 
         if (!esFechaValida($desde) || !esFechaValida($hasta)) {
             responderJson(['error' => 'Las fechas deben tener formato válido Y-m-d.'], 400);
@@ -134,10 +131,7 @@ try {
             responderJson(['error' => 'La fecha desde no puede ser mayor que hasta.'], 400);
         }
 
-        responderJson([
-            'ok'   => true,
-            'data' => reporteVentasPorSeccion($desde, $hasta),
-        ]);
+        responderJson(['ok' => true, 'data' => reporteVentasPorSeccion($desde, $hasta)]);
     }
 
     responderJson(['error' => 'Acción no encontrada.'], 404);

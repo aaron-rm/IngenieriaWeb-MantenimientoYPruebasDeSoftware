@@ -7,7 +7,7 @@
  * contrasena ni trazas internas.
  *
  * Roles: Publica (no requiere sesion).
- * Acciones POST/GET: Ninguna.
+ * Acciones POST/GET: Ninguna. Los datos de conexion solo se muestran al gerente.
  * Dependencias: includes/config.php, includes/reportes.php.
  */
 
@@ -15,6 +15,10 @@ require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/reportes.php';
 
 $estado = estadoBaseDatos();
+
+// Escapa y muestra un texto de reserva si viene vacio
+$h = fn($valor, string $vacio = '(vacío)'): string =>
+    htmlspecialchars((string) $valor !== '' ? (string) $valor : $vacio, ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -45,7 +49,7 @@ $estado = estadoBaseDatos();
 
             <?php if ($estado['error'] !== null): ?>
                 <p class="text-xs text-muted" style="margin:0 0 14px">
-                    <?= htmlspecialchars((string) $estado['error'], ENT_QUOTES, 'UTF-8') ?>
+                    <?= $h($estado['error']) ?>
                 </p>
             <?php endif; ?>
 
@@ -55,31 +59,31 @@ $estado = estadoBaseDatos();
                 <tbody>
                     <tr>
                         <th style="text-align:left">Estado</th>
-                        <td><?= htmlspecialchars((string) $estado['estado'], ENT_QUOTES, 'UTF-8') ?></td>
+                        <td><?= $h($estado['estado']) ?></td>
                     </tr>
                     <tr>
                         <th style="text-align:left">PHP</th>
-                        <td><?= htmlspecialchars(PHP_VERSION, ENT_QUOTES, 'UTF-8') ?></td>
+                        <td><?= $h(PHP_VERSION) ?></td>
                     </tr>
                     <tr>
                         <th style="text-align:left">Host MySQL</th>
-                        <td><?= htmlspecialchars($estado['host'] !== '' ? (string) $estado['host'] : '(vacío)', ENT_QUOTES, 'UTF-8') ?></td>
+                        <td><?= $h($estado['host']) ?></td>
                     </tr>
                     <tr>
                         <th style="text-align:left">Puerto</th>
-                        <td><?= htmlspecialchars($estado['puerto'] !== '' ? (string) $estado['puerto'] : '(vacío)', ENT_QUOTES, 'UTF-8') ?></td>
+                        <td><?= $h($estado['puerto']) ?></td>
                     </tr>
                     <tr>
                         <th style="text-align:left">Base de datos</th>
-                        <td><?= htmlspecialchars($estado['base'] !== '' ? (string) $estado['base'] : '(vacía)', ENT_QUOTES, 'UTF-8') ?></td>
+                        <td><?= $h($estado['base'], '(vacía)') ?></td>
                     </tr>
                     <tr>
                         <th style="text-align:left">Usuario</th>
-                        <td><?= htmlspecialchars($estado['usuario'] !== '' ? (string) $estado['usuario'] : '(vacío)', ENT_QUOTES, 'UTF-8') ?></td>
+                        <td><?= $h($estado['usuario']) ?></td>
                     </tr>
                     <tr>
                         <th style="text-align:left">Tablas encontradas</th>
-                        <td><?= htmlspecialchars(!empty($estado['tablas_encontradas']) ? implode(', ', $estado['tablas_encontradas']) : 'Ninguna', ENT_QUOTES, 'UTF-8') ?></td>
+                        <td><?= $h(implode(', ', $estado['tablas_encontradas'] ?? []), 'Ninguna') ?></td>
                     </tr>
                 </tbody>
             </table>
