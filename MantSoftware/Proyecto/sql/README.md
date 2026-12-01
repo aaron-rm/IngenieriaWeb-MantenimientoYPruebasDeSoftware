@@ -35,3 +35,16 @@ y `procedimientos.sql`.
 
 El archivo `schema.sql` no crea la base porque InfinityFree no permite
 `CREATE DATABASE`; solo crea las tablas dentro de la base seleccionada.
+
+## Actualizar los datos del equipo
+
+Si la base se importó antes de la corrección de nombres y cédulas del equipo,
+no hace falta volver a importar `schema.sql`. Basta con ejecutar:
+
+```bash
+mysql -u root -p mipedido_db < sql/actualizar-equipo.sql
+```
+
+En phpMyAdmin (local o InfinityFree), selecciona la base e importa
+`actualizar-equipo.sql`. El script deja los nombres en formato
+`Apellido, Nombre` y sirve también para la base de `IngWeb/Proyecto 2`.
